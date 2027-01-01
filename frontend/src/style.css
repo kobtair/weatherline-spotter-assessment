@@ -1,25 +1,29 @@
 :root {
   font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-  color: #1c2938;
-  background: #f3f5f7;
+  color: #102f4f;
+  background: #eaf5fc;
   font-synthesis: none;
   color-scheme: light;
-  --ink: #1c2938;
-  --muted: #536477;
-  --accent: #2458c5;
-  --accent-dark: #19459f;
-  --border: #d9e0e8;
+  --ink: #102f4f;
+  --muted: #38536d;
+  --accent: #1261a6;
+  --accent-dark: #104b88;
+  --border: #c9dfef;
   --surface: #fff;
-  --subtle: #f5f7fa;
-  --blue-wash: #edf3ff;
+  --subtle: #edf7fe;
+  --blue-wash: #e5f3ff;
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: #f3f5f7;
+  background:
+    radial-gradient(ellipse at 92% 0%, #a9d8ff 0%, transparent 47%),
+    radial-gradient(ellipse at 15% 45%, #d4f0ff 0%, transparent 54%),
+    linear-gradient(158deg, #cfe8fb 0%, #ebf7ff 62%, #f2f8fc 100%);
   color: var(--ink);
+  min-height: 100vh;
 }
 button,
 input {
@@ -45,7 +49,10 @@ a,
 }
 header {
   min-height: 66px;
-  background: #142332;
+  background:
+    radial-gradient(ellipse at 100% 0%, #1d6ba8 0%, transparent 62%),
+    linear-gradient(112deg, #0b2c53 0%, #164d87 65%, #276ca8 100%);
+  box-shadow: 0 3px 16px #123e6926;
   color: #fff;
   display: flex;
   justify-content: space-between;
@@ -62,10 +69,10 @@ header {
 .mark {
   width: 38px;
   height: 38px;
-  border: 1px solid #7188a4;
-  color: #d0e1ff;
-  background: #233a55;
-  border-radius: 6px;
+  border: 1px solid #add9f2;
+  color: #f2fbff;
+  background: #ffffff22;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -84,11 +91,11 @@ header {
   font-size: 11px;
   font-weight: 400;
   margin: 4px 0 0;
-  color: #b9c9db;
+  color: #d4ebfa;
 }
 .header-right {
   font-size: 12px;
-  color: #dae3ee;
+  color: #e3f4ff;
 }
 .live-dot {
   width: 8px;
@@ -98,7 +105,7 @@ header {
 }
 .header-divider {
   height: 21px;
-  background: #425469;
+  background: #ffffff55;
   width: 1px;
   margin: 0 5px;
 }
@@ -111,12 +118,20 @@ header {
 }
 /* The planner uses document scrolling; a fitting panel can follow the results. */
 aside {
-  background: var(--surface);
-  border-right: 1px solid var(--border);
-  padding: 17px 22px 22px;
+  background: transparent;
+  padding: 13px 0 16px 14px;
   min-width: 0;
   min-height: 0;
   align-self: stretch;
+}
+.planner-panel {
+  background: linear-gradient(150deg, #ffffff 0%, #f4fbff 100%);
+  border: 1px solid #c9e1f2;
+  border-radius: 15px;
+  padding: 13px 16px 14px;
+  box-shadow:
+    0 6px 24px #245e9220,
+    0 1px 3px #245e9210;
 }
 @media (min-width: 681px) {
   .planner-panel[data-sticky="true"] {
@@ -151,7 +166,7 @@ h2 {
   justify-content: space-between;
   gap: 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
   background: var(--subtle);
   padding: 7px 9px;
   font-size: 11.5px;
@@ -246,14 +261,17 @@ form {
 }
 .content {
   min-width: 0;
-  padding: 21px 26px 28px;
+  padding: 13px 20px 28px;
 }
 .title-row {
-  background: radial-gradient(ellipse at 93% 15%, #d8e8fb 0%, transparent 70%),
-    linear-gradient(112deg, #f9fcff 0%, #e9f3ff 48%, #f1f6fe 100%);
-  border: 1px solid #d7e4f3;
-  border-radius: 8px;
+  background:
+    radial-gradient(ellipse at 15% 90%, #f5fcff 0%, transparent 66%),
+    radial-gradient(ellipse at 94% 0%, #81c7fb 0%, transparent 65%),
+    linear-gradient(112deg, #d9efff 0%, #badfff 57%, #c6e7ff 100%);
+  border: 1px solid #9ac9ef;
+  border-radius: 15px;
   padding: 13px 17px;
+  box-shadow: 0 4px 18px #1c629a1a;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -271,7 +289,7 @@ form {
   border: 1px solid var(--border);
   background: #fff;
   padding: 9px 11px;
-  border-radius: 5px;
+  border-radius: 10px;
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.45;
@@ -329,18 +347,18 @@ form {
   background: #fff;
   border: 1px solid var(--border);
   border-top: 3px solid var(--route);
-  border-radius: 6px;
+  border-radius: 12px;
   color: var(--ink);
   min-width: 0;
 }
 .route-card:hover {
   border-color: var(--route);
-  background: #f8faff;
+  background: #f0f9ff;
 }
 .route-card.active {
   outline: 2px solid var(--route);
   outline-offset: -2px;
-  background: #f8faff;
+  background: #f0f9ff;
 }
 .route-top,
 .card-footer {
@@ -384,7 +402,7 @@ form {
 .route-detail-label {
   font-size: 11.5px;
   font-weight: 600;
-  color: #36567c;
+  color: #245c8c;
   margin-bottom: 7px;
 }
 .risk-bar {
@@ -408,7 +426,7 @@ form {
 .map-card {
   background: #fff;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
   position: relative;
   margin-top: 14px;
@@ -445,8 +463,8 @@ form {
   max-width: calc(100% - 24px);
   padding: 12px;
   background: #fff;
-  border-radius: 5px;
-  box-shadow: 0 4px 16px #14233222;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px #10365422;
   font-size: 13px;
   display: flex;
   gap: 8px;
@@ -468,7 +486,7 @@ form {
 .risk-badge {
   text-transform: none;
   letter-spacing: 0;
-  background: #f0f3f6;
+  background: #eaf4fa;
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ink);
@@ -525,10 +543,10 @@ form {
   left: 12px;
   max-width: min(310px, calc(100% - 70px));
   background: #fff;
-  border: 1px solid #c9d4e1;
-  border-radius: 5px;
+  border: 1px solid #b9d7ed;
+  border-radius: 10px;
   padding: 12px 36px 12px 12px;
-  box-shadow: 0 5px 18px #14233225;
+  box-shadow: 0 5px 18px #10365425;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -554,7 +572,7 @@ form {
   display: flex;
   gap: 7px;
   flex-wrap: wrap;
-  color: #395579;
+  color: #285b83;
   font-size: 11.5px;
 }
 .point-weather span {
@@ -578,7 +596,7 @@ form {
 .table-wrap {
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 10px;
   background: white;
 }
 .table-wrap table {
@@ -592,11 +610,11 @@ form {
 .table-wrap td {
   text-align: left;
   padding: 9px 12px;
-  border-bottom: 1px solid #e6eaf0;
+  border-bottom: 1px solid #dfedf6;
 }
 .table-wrap th {
-  background: #edf1f6;
-  color: #45566c;
+  background: #dceffa;
+  color: #284e70;
   font-size: 12px;
   font-weight: 600;
 }
@@ -608,7 +626,7 @@ form {
 }
 .table-wrap tbody tr:hover td,
 .table-wrap .selected-point td {
-  background: #edf3ff;
+  background: #e5f3ff;
 }
 .table-wrap tbody tr:last-child td {
   border-bottom: 0;
@@ -634,10 +652,10 @@ footer a {
     grid-template-columns: minmax(275px, 300px) minmax(0, 1fr);
   }
   .content {
-    padding: 19px 18px;
+    padding: 13px 14px;
   }
   aside {
-    padding: 19px 17px;
+    padding: 13px 0 14px 10px;
   }
   .route-metrics {
     font-size: 19px;
@@ -673,7 +691,7 @@ footer a {
   aside {
     border-right: 0;
     border-bottom: 1px solid var(--border);
-    padding: 18px 16px;
+    padding: 12px 14px 0;
   }
   .content {
     padding: 17px 15px;
@@ -714,4 +732,119 @@ footer a {
 }
 .mantine-Combobox-option {
   font-size: 13px;
+}
+
+/* Sky Silk palette: atmospheric canvas, deliberate surfaces, separate semantic risk colors. */
+.eyebrow {
+  color: #155c91;
+  letter-spacing: 0.045em;
+  font-weight: 700;
+}
+.brand h1 {
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+.brand p {
+  letter-spacing: 0.025em;
+}
+.mark {
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 #ffffff35;
+}
+.title-row h2 {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.9px;
+}
+.tag {
+  background: #ffffffb8;
+  color: #174d7d;
+  border: 1px solid #a8d3f4;
+  border-radius: 20px;
+}
+.trip-context:not(.stale) {
+  background: #f8fcff;
+}
+.route-card {
+  background: linear-gradient(150deg, #ffffff 0%, #f2f9ff 100%);
+  box-shadow: 0 3px 10px #28598012;
+  transition:
+    background 150ms ease,
+    box-shadow 150ms ease;
+}
+.route-card:hover,
+.route-card.active {
+  background: linear-gradient(150deg, #ffffff 0%, #e1f2ff 100%);
+  box-shadow: 0 4px 16px #28598021;
+}
+.route-top strong {
+  font-weight: 700;
+}
+.route-metrics {
+  letter-spacing: -0.5px;
+}
+.map-card,
+.table-wrap {
+  border-radius: 15px;
+  box-shadow: 0 5px 22px #245e9217;
+}
+.map-instructions,
+.timeline {
+  background: #f7fcff;
+}
+.map-legend {
+  background: #edf8ff;
+}
+.table-wrap tbody tr:nth-child(even) td {
+  background: #f6fbff;
+}
+.table-wrap tbody tr:hover td,
+.table-wrap .selected-point td {
+  background: #e0f1ff;
+}
+.rules,
+.decision {
+  border: 1px solid #b5daf6;
+  background: #e7f4ff;
+}
+.empty {
+  background: #f8fcff;
+  border: 1px dashed #a7cce9;
+  color: var(--ink);
+}
+.form-fields .mantine-Input-input:not([aria-invalid="true"]) {
+  border-color: #b9d4e9;
+  background: #fbfdff;
+}
+.form-fields .mantine-Input-input:focus-within {
+  border-color: #2376b8;
+}
+.form-fields .mantine-SegmentedControl-root {
+  background: #dceefa;
+}
+.form-fields .mantine-SegmentedControl-indicator {
+  background: #fff;
+  box-shadow: 0 1px 5px #17497926;
+}
+.compare-action:not(:disabled) {
+  background: linear-gradient(105deg, #104b88 0%, #1776bd 100%);
+  box-shadow: 0 3px 10px #1261a630;
+}
+.compare-action:not(:disabled):hover {
+  background: linear-gradient(105deg, #0d3f76 0%, #1265a7 100%);
+}
+.limits {
+  background: #f7fcff;
+  border-color: #c9dfef;
+}
+@media (max-width: 680px) {
+  aside {
+    border-bottom: 0;
+  }
+  .planner-panel {
+    padding: 16px;
+  }
+  .title-row h2 {
+    font-size: 27px;
+  }
 }

@@ -1186,7 +1186,7 @@ function App() {
             <Alert
               className="empty"
               variant="light"
-              color="gray"
+              color="dispatch"
               icon={<Route size={24} />}
               title="Start with a real route."
             >
@@ -1425,25 +1425,25 @@ const theme = createTheme({
   headings: {
     fontFamily: '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif',
   },
-  defaultRadius: "sm",
+  defaultRadius: "md",
   primaryColor: "dispatch",
   primaryShade: 7,
   colors: {
     dispatch: [
-      "#edf3ff",
-      "#dce7fc",
-      "#c3d5fa",
-      "#a0baf6",
-      "#80a0ed",
-      "#587edc",
-      "#3766d1",
-      "#2458c5",
-      "#19459f",
-      "#153a84",
+      "#eef8ff",
+      "#dcefff",
+      "#bce2fd",
+      "#95d0f7",
+      "#6ab9ec",
+      "#419adb",
+      "#237cbf",
+      "#1261a6",
+      "#104b88",
+      "#103654",
     ],
   },
   components: {
-    Input: Input.extend({ defaultProps: { size: "sm", radius: "sm" } }),
+    Input: Input.extend({ defaultProps: { size: "sm", radius: "md" } }),
   },
 });
 createRoot(document.getElementById("root")!).render(
