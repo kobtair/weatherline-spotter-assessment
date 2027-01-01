@@ -57,8 +57,8 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   console.log("SELF-HOSTED FONT / SINGLE DOCUMENT SCROLL / SHORT WINDOW PASS");
   assert.equal(
-    await page.getByRole("slider", { name: "Forecast hour" }).isDisabled(),
-    true,
+    await page.locator(".mantine-Slider-thumb").getAttribute("data-disabled"),
+    "true",
   );
   await page.getByLabel("Cargo weight").fill("-1");
   await page.getByRole("button", { name: "Compare routes" }).click();
@@ -81,7 +81,15 @@ try {
     await page.getByRole("combobox", { name: "Origin" }).inputValue(),
     /Chicago/,
   );
-  await page.locator("#departure").fill("2020-01-01T00:00");
+  const departure = page.locator("#departure");
+  await departure.click();
+  const calendar = page.locator(".mantine-DateTimePicker-calendar");
+  await page.locator(".mantine-DateTimePicker-day").first().waitFor();
+  assert.ok(
+    (await page.locator(".mantine-DateTimePicker-day:disabled").count()) > 0,
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Clear departure" }).click();
   await page.getByRole("button", { name: "Compare routes" }).click();
   await page
     .getByText("Choose a departure from now through the next 48 hours.")
@@ -197,12 +205,14 @@ try {
     await page.locator(".route-card.active .route-top strong").textContent(),
     "Route B",
   );
-  await page.getByRole("slider", { name: "Forecast hour" }).fill("48");
+  await page.getByRole("slider", { name: "Forecast hour" }).press("End");
   assert.match(await page.locator(".time-value").innerText(), /\+48h/);
   await page.getByRole("button", { name: "Inspect mile 0.0" }).focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.locator(".checkpoint-overlay").count(), 1);
-  await page.getByRole("button", { name: "Close checkpoint" }).click();
+  await page
+    .getByRole("button", { name: "Close checkpoint", exact: true })
+    .click();
   assert.equal(await page.locator(".checkpoint-overlay").count(), 0);
   console.log(
     "MAP / ROUTE SELECTION / FORECAST SCRUBBER / CHECKPOINT DETAIL PASS",

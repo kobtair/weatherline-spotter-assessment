@@ -7,7 +7,9 @@
       "dependencies": {
         "@fontsource/ibm-plex-sans": "^6.0.3",
         "@mantine/core": "9.9.3",
+        "@mantine/dates": "9.9.3",
         "@mantine/hooks": "9.9.3",
+        "dayjs": "1.11.23",
         "lucide-react": "^1.98.0",
         "maplibre-gl": "^6.23.1",
         "react": "^19.3.1",
@@ -42,6 +44,8 @@
     "@fontsource/ibm-plex-sans": ["@fontsource/ibm-plex-sans@6.0.3", "", {}, "sha512-+sbE8+32YTPg3rq7NCZDSX+8ZHSJyo4dtF1nRb1bvPr7gRfG8EJwJcnnBGuGJBnhSq5845Fr/1Xc/3baS7HD7A=="],
 
     "@mantine/core": ["@mantine/core@9.9.3", "", { "dependencies": { "@floating-ui/react": "^0.27.20", "clsx": "^2.1.1", "react-number-format": "^5.4.5", "react-remove-scroll": "^2.7.2", "type-fest": "^5.10.0" }, "peerDependencies": { "@mantine/hooks": "9.9.3", "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-W5AWfJ1jaHEBEi667RRV59VsxVvuQeJQUoQgVwP9DWKDoOFy7IVx+RXCiee+BtItR1TWGU+2uHLVMSNTb75Yjg=="],
+
+    "@mantine/dates": ["@mantine/dates@9.9.3", "", { "dependencies": { "clsx": "^2.1.1" }, "peerDependencies": { "@mantine/core": "9.9.3", "@mantine/hooks": "9.9.3", "dayjs": ">=1.0.0", "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-YHF6h7jPLor4aIQ23ViQMVddb1WsmqvPL67GesP9qAQdVfG8JXCUCc57AfPk5yXXGdzqgPeegp0ZMZdI5n+mKw=="],
 
     "@mantine/hooks": ["@mantine/hooks@9.9.3", "", { "peerDependencies": { "react": "^19.2.0", "react-dom": "^19.2.0" } }, "sha512-qhrxRWgd7AcJara7VGzWXkLcruUJEwuwe/X0hOFGghHdihm0LC5VRDm6hn+cKP21Q1/+xRXiRcdXBozTnOBK5Q=="],
 
@@ -162,6 +166,8 @@
     "clsx": ["clsx@2.1.1", "", {}, "sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA=="],
 
     "csstype": ["csstype@3.2.4", "", {}, "sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ=="],
+
+    "dayjs": ["dayjs@1.11.23", "", {}, "sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ=="],
 
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 

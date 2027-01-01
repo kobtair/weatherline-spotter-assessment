@@ -15,8 +15,18 @@ import {
   UnstyledButton,
   CloseButton,
   Table,
+  Slider,
+  Alert,
+  Accordion,
+  NumberInput,
+  ThemeIcon,
+  Anchor,
+  Progress,
+  List,
 } from "@mantine/core";
 import "@mantine/core/styles.css";
+import { DateTimePicker } from "@mantine/dates";
+import "@mantine/dates/styles.css";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -704,9 +714,9 @@ function App() {
     <main>
       <header>
         <div className="brand">
-          <div className="mark">
+          <ThemeIcon className="mark" size={38} variant="light" radius="md">
             <Route size={25} />
-          </div>
+          </ThemeIcon>
           <div>
             <h1>Weatherline</h1>
             <p>Truck route planner</p>
@@ -727,7 +737,7 @@ function App() {
               Compare up to 3 truck routes between US cities using arrival-time
               weather.
             </p>
-            <div className="example-strip">
+            <Paper className="example-strip" withBorder>
               <span>Try a sample trip</span>
               <Button
                 variant="subtle"
@@ -738,7 +748,7 @@ function App() {
               >
                 Reset example
               </Button>
-            </div>
+            </Paper>
             <form onSubmit={submit} noValidate aria-busy={loading}>
               <fieldset disabled={loading} className="form-fields">
                 <PlaceInput
@@ -760,7 +770,7 @@ function App() {
                   }}
                   issue={issues.destination}
                 />
-                <TextInput
+                <DateTimePicker
                   id="departure"
                   label={
                     <>
@@ -779,20 +789,27 @@ function App() {
                       "field-help " + (issues.departure ? "field-error" : ""),
                   }}
                   name="departure"
-                  type="datetime-local"
-                  min={dateLocal(0)}
-                  max={dateLocal(48 * 60)}
-                  value={departure}
+                  minDate={dateLocal(0).slice(0, 10)}
+                  maxDate={dateLocal(48 * 60).slice(0, 10)}
+                  value={departure ? departure.replace("T", " ") + ":00" : null}
+                  valueFormat="DD MMM YYYY, hh:mm A"
+                  timePickerProps={{ format: "12h", withDropdown: true }}
+                  popoverProps={{ withinPortal: true }}
+                  clearable
+                  clearButtonProps={{ "aria-label": "Clear departure" }}
+                  disabled={loading}
                   aria-invalid={!!issues.departure}
                   error={!!issues.departure}
-                  onChange={(e) => {
-                    setDeparture(e.target.value);
+                  onChange={(value) => {
+                    setDeparture(
+                      value ? value.replace(" ", "T").slice(0, 16) : "",
+                    );
                     setIssues((i) => ({ ...i, departure: "" }));
                   }}
                   required
                 />
 
-                <TextInput
+                <NumberInput
                   id="weight"
                   label={
                     <>
@@ -810,16 +827,16 @@ function App() {
                       "field-help " + (issues.weight ? "field-error" : ""),
                   }}
                   name="weight"
-                  type="number"
                   inputMode="decimal"
-                  min="0"
-                  max="100000"
-                  step="any"
+                  min={0}
+                  max={100000}
+                  clampBehavior="none"
+                  hideControls
                   value={weight}
                   aria-invalid={!!issues.weight}
                   error={!!issues.weight}
-                  onChange={(e) => {
-                    setWeight(e.target.value);
+                  onChange={(value) => {
+                    setWeight(String(value));
                     setIssues((i) => ({ ...i, weight: "" }));
                   }}
                   required
@@ -866,41 +883,56 @@ function App() {
               </Button>
             </form>
             {error && (
-              <div className="notice error" role="alert">
-                <AlertTriangle size={16} />
+              <Alert
+                className="notice"
+                color="red"
+                icon={<AlertTriangle size={16} />}
+                role="alert"
+              >
                 {error}
                 {result && " Showing last successful comparison."}
-              </div>
+              </Alert>
             )}
-            <div className="rules">
-              <ShieldCheck size={21} />
-              <div>
-                <strong>Safety-first ranking</strong>
-                <p>
-                  No-travel conditions exclude a route. Then compare severe
-                  miles, high miles, average risk and time.
-                </p>
-              </div>
-            </div>
-            <details className="limits">
-              <summary>What can I compare?</summary>
-              <ul>
-                <li>US cities only. Choose a city from search.</li>
-                <li>
-                  Depart within 48 hours; later arrival forecasts may be
-                  missing.
-                </li>
-                <li>Up to three distinct routes, depending on the provider.</li>
-                <li>
-                  Long trips at 10 mi may exceed the 300-sample limit. Use 25 or
-                  50 mi.
-                </li>
-                <li>
-                  No Travel and missing weather exclude a recommendation. Severe
-                  risk still needs judgment.
-                </li>
-              </ul>
-            </details>
+            <Alert
+              className="rules"
+              title="Safety-first ranking"
+              icon={<ShieldCheck size={21} />}
+              variant="light"
+            >
+              No-travel conditions exclude a route. Then compare severe miles,
+              high miles, average risk and time.
+            </Alert>
+            <Accordion
+              className="limits"
+              variant="contained"
+              chevronPosition="right"
+            >
+              <Accordion.Item value="limits">
+                <Accordion.Control>What can I compare?</Accordion.Control>
+                <Accordion.Panel>
+                  <List size="xs" spacing="xs">
+                    <List.Item>
+                      US cities only. Choose a city from search.
+                    </List.Item>
+                    <List.Item>
+                      Depart within 48 hours; later arrival forecasts may be
+                      missing.
+                    </List.Item>
+                    <List.Item>
+                      Up to three distinct routes, depending on the provider.
+                    </List.Item>
+                    <List.Item>
+                      Long trips at 10 mi may exceed the 300-sample limit. Use
+                      25 or 50 mi.
+                    </List.Item>
+                    <List.Item>
+                      No Travel and missing weather exclude a recommendation.
+                      Severe risk still needs judgment.
+                    </List.Item>
+                  </List>
+                </Accordion.Panel>
+              </Accordion.Item>
+            </Accordion>
             <div className="aside-footer">
               Weather forecasts are advisory. Verify road conditions and carrier
               requirements before departure.
@@ -915,12 +947,19 @@ function App() {
                 Route overview
               </h2>
             </div>
-            <div className="tag">
-              <Compass size={16} /> Arrival-based risk
-            </div>
+            <Badge
+              className="tag"
+              variant="light"
+              radius="sm"
+              size="lg"
+              leftSection={<Compass size={15} />}
+            >
+              Arrival-based risk
+            </Badge>
           </div>
           {compared ? (
-            <div
+            <Paper
+              withBorder
               className={"trip-context " + (stale ? "stale" : "")}
               role="status"
             >
@@ -939,21 +978,34 @@ function App() {
                   show the previous trip.
                 </span>
               )}
-            </div>
+            </Paper>
           ) : (
-            <div className="trip-context">
+            <Paper withBorder className="trip-context">
               <span>
                 Start with the sample trip or enter your own, then choose{" "}
                 <strong>Compare routes</strong>.
               </span>
-            </div>
+            </Paper>
           )}
-          {result?.warning && <div className="notice">{result.warning}</div>}
+          {result?.warning && (
+            <Alert
+              className="notice"
+              color="yellow"
+              icon={<AlertTriangle size={16} />}
+            >
+              {result.warning}
+            </Alert>
+          )}
           {result && result.recommended_id === null && (
-            <div className="notice error" role="alert">
+            <Alert
+              className="notice"
+              color="red"
+              icon={<AlertTriangle size={16} />}
+              role="alert"
+            >
               No fully evaluated, safe route is available. Review no-travel and
               unknown-weather segments before dispatch.
-            </div>
+            </Alert>
           )}
           <div className="section-title">
             <h3>Route comparison</h3>
@@ -964,20 +1016,21 @@ function App() {
             </span>
           </div>
           {best && (
-            <div className="decision" role="status">
-              <ShieldCheck size={17} />
-              <div>
-                <strong>
-                  Recommended: Route {String.fromCharCode(65 + best.id)}.
-                </strong>{" "}
-                {reason} {best.summary.severe_miles.toFixed(1)} severe mi ·{" "}
-                {best.summary.high_miles.toFixed(1)} high mi · mean risk{" "}
-                {best.summary.average_risk?.toFixed(2) ?? "—"}/4 ·{" "}
-                {duration(best.duration_seconds)}. Ranked by severe miles, high
-                miles, average risk, then travel time. This is not a guarantee
-                of safe travel.
-              </div>
-            </div>
+            <Alert
+              className="decision"
+              role="status"
+              icon={<ShieldCheck size={17} />}
+            >
+              <strong>
+                Recommended: Route {String.fromCharCode(65 + best.id)}.
+              </strong>{" "}
+              {reason} {best.summary.severe_miles.toFixed(1)} severe mi ·{" "}
+              {best.summary.high_miles.toFixed(1)} high mi · mean risk{" "}
+              {best.summary.average_risk?.toFixed(2) ?? "—"}/4 ·{" "}
+              {duration(best.duration_seconds)}. Ranked by severe miles, high
+              miles, average risk, then travel time. This is not a guarantee of
+              safe travel.
+            </Alert>
           )}
           {result ? (
             <div className="route-cards">
@@ -1023,23 +1076,22 @@ function App() {
                       ? "Selected · checkpoints below"
                       : "View route & checkpoints"}
                   </div>
-                  <div
+                  <Progress.Root
                     className="risk-bar"
+                    size="sm"
                     aria-label="Risk distribution by distance"
                   >
                     {r.segments.map((s, i) => (
-                      <div
+                      <Progress.Section
                         key={i}
-                        style={{
-                          flexGrow: s.miles,
-                          background: colors[s.risk],
-                        }}
+                        value={(s.miles / r.miles) * 100}
+                        color={colors[s.risk]}
                         title={
                           labels[s.risk] + " " + s.miles.toFixed(1) + " mi"
                         }
                       />
                     ))}
-                  </div>
+                  </Progress.Root>
                   <div className="card-footer">
                     <span>{r.summary.severe_miles.toFixed(1)} severe mi</span>
                     <span>{r.summary.high_miles.toFixed(1)} high mi</span>
@@ -1062,16 +1114,16 @@ function App() {
               ))}
             </div>
           ) : (
-            <div className="empty">
-              <Route size={26} />
-              <div>
-                <strong>Start with a real route.</strong>
-                <p>
-                  Chicago to Indianapolis is prefilled. Compare routes to
-                  discover live checkpoint forecasts.
-                </p>
-              </div>
-            </div>
+            <Alert
+              className="empty"
+              variant="light"
+              color="gray"
+              icon={<Route size={24} />}
+              title="Start with a real route."
+            >
+              Chicago to Indianapolis is prefilled. Compare routes to discover
+              live checkpoint forecasts.
+            </Alert>
           )}
           <Paper className="map-card" withBorder radius="md">
             <div className="map-instructions">
@@ -1096,7 +1148,12 @@ function App() {
               onCheckpoint={setPoint}
             />
             {point && (
-              <div className="checkpoint-overlay" role="status">
+              <Paper
+                className="checkpoint-overlay"
+                shadow="md"
+                withBorder
+                role="status"
+              >
                 <CloseButton
                   aria-label="Close checkpoint"
                   size="sm"
@@ -1121,7 +1178,7 @@ function App() {
                   </span>
                 </div>
                 <small>{point.reasons.join(", ")}</small>
-              </div>
+              </Paper>
             )}
             <div className="map-legend">
               <strong>Weather risk</strong>
@@ -1144,26 +1201,26 @@ function App() {
                 </small>
               </div>
               <div className="slider">
-                <input
-                  type="range"
+                <Slider
                   min={0}
                   max={48}
                   value={hour}
-                  aria-label="Forecast hour"
+                  thumbLabel="Forecast hour"
                   disabled={!result || loading}
-                  aria-valuetext={
+                  thumbValueText={(value) =>
                     result
                       ? "Forecast " +
-                        stamp(new Date(base + hour * 3600000).toISOString())
+                        stamp(new Date(base + value * 3600000).toISOString())
                       : "Compare routes first"
                   }
-                  onChange={(e) => setHour(Number(e.target.value))}
+                  label={(value) => "+" + value + "h"}
+                  marks={[
+                    { value: 0, label: "Now" },
+                    { value: 24, label: "+24h" },
+                    { value: 48, label: "+48h" },
+                  ]}
+                  onChange={setHour}
                 />
-                <div>
-                  <span>Now</span>
-                  <span>+24h</span>
-                  <span>+48h</span>
-                </div>
               </div>
               <div className="time-value">
                 <Clock3 size={15} /> +{hour}h<br />
@@ -1173,13 +1230,14 @@ function App() {
                     : "No forecast yet"}
                 </small>
                 {result && hour !== 0 && (
-                  <button
-                    className="text-button"
+                  <Button
+                    variant="subtle"
+                    size="compact-xs"
                     type="button"
                     onClick={() => setHour(0)}
                   >
                     Reset to now
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -1193,11 +1251,17 @@ function App() {
                 </span>
               </div>
               {point && (
-                <div className="notice">
-                  <MapPin size={17} /> Mile {point.mile.toFixed(1)} ·{" "}
-                  {stamp(point.eta)} · {point.reasons.join(", ")}{" "}
-                  <button onClick={() => setPoint(null)}>Close</button>
-                </div>
+                <Alert
+                  className="notice"
+                  color="yellow"
+                  icon={<MapPin size={17} />}
+                  withCloseButton
+                  closeButtonLabel="Close checkpoint detail"
+                  onClose={() => setPoint(null)}
+                >
+                  Mile {point.mile.toFixed(1)} · {stamp(point.eta)} ·{" "}
+                  {point.reasons.join(", ")}{" "}
+                </Alert>
               )}
               <p className="table-help">
                 Select a mile to inspect why its weather risk was assigned.
@@ -1215,59 +1279,70 @@ function App() {
                   verticalSpacing="xs"
                   horizontalSpacing="sm"
                 >
-                  <thead>
-                    <tr>
-                      <th>Mile</th>
-                      <th>ETA (local)</th>
-                      <th>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Mile</Table.Th>
+                      <Table.Th>ETA (local)</Table.Th>
+                      <Table.Th>
                         <Wind size={14} /> Wind mph
-                      </th>
-                      <th>
+                      </Table.Th>
+                      <Table.Th>
                         <CloudRain size={14} /> Rain in/h
-                      </th>
-                      <th>
+                      </Table.Th>
+                      <Table.Th>
                         <Snowflake size={14} /> Snow in/h
-                      </th>
-                      <th>Risk</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                      </Table.Th>
+                      <Table.Th>Risk</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
                     {chosen.checkpoints.map((p) => (
-                      <tr
+                      <Table.Tr
                         key={p.mile}
                         onClick={() => setPoint(p)}
                         className={point === p ? "selected-point" : ""}
                       >
-                        <td>
-                          <button
+                        <Table.Td>
+                          <Button
+                            variant="subtle"
+                            size="compact-xs"
                             type="button"
-                            className="text-button mile-button"
+                            className="mile-button"
                             aria-pressed={point === p}
                             onClick={() => setPoint(p)}
                             aria-label={"Inspect mile " + p.mile.toFixed(1)}
                           >
                             {p.mile.toFixed(1)}
-                          </button>
-                        </td>
-                        <td>{stamp(p.eta)}</td>
-                        <td>{p.weather.wind_mph ?? "—"}</td>
-                        <td>{p.weather.rain_in?.toFixed(2) ?? "—"}</td>
-                        <td>{p.weather.snow_in?.toFixed(2) ?? "—"}</td>
-                        <td>
+                          </Button>
+                        </Table.Td>
+                        <Table.Td>{stamp(p.eta)}</Table.Td>
+                        <Table.Td>{p.weather.wind_mph ?? "—"}</Table.Td>
+                        <Table.Td>
+                          {p.weather.rain_in?.toFixed(2) ?? "—"}
+                        </Table.Td>
+                        <Table.Td>
+                          {p.weather.snow_in?.toFixed(2) ?? "—"}
+                        </Table.Td>
+                        <Table.Td>
                           <RiskBadge risk={p.risk} />
-                        </td>
-                      </tr>
+                        </Table.Td>
+                      </Table.Tr>
                     ))}
-                  </tbody>
+                  </Table.Tbody>
                 </Table>
               </div>
             </>
           )}
           <footer>
             Routing: Valhalla / OpenStreetMap · Forecast:{" "}
-            <a href="https://open-meteo.com/" rel="noreferrer" target="_blank">
+            <Anchor
+              size="xs"
+              href="https://open-meteo.com/"
+              rel="noreferrer"
+              target="_blank"
+            >
               Open-Meteo
-            </a>{" "}
+            </Anchor>{" "}
             (CC BY 4.0) · GeoNames · ETAs are estimates based on typical
             truck-route travel times.
           </footer>

@@ -162,22 +162,6 @@ h2 {
   flex: 1;
   min-width: 0;
 }
-.text-button {
-  background: transparent;
-  border: none;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 5px;
-  white-space: nowrap;
-}
-.text-button:hover {
-  color: var(--accent-dark);
-  background: var(--blue-wash);
-  border-radius: 3px;
-}
 form {
   display: flex;
   flex-direction: column;
@@ -231,46 +215,28 @@ form {
   font-weight: 600;
 }
 .rules {
-  display: flex;
-  gap: 9px;
   margin-top: 16px;
-  padding: 11px;
-  border: 1px solid #ccd8ea;
-  background: #f2f6fd;
-  border-radius: 6px;
-  color: #2d4d80;
+  padding: 10px;
 }
-.rules svg {
-  flex-shrink: 0;
-}
-.rules strong {
+.rules .mantine-Alert-title {
   font-size: 12px;
 }
-.rules p {
+.rules .mantine-Alert-message {
   font-size: 11.5px;
-  margin: 3px 0 0;
   line-height: 1.45;
 }
 .limits {
-  border: 1px solid var(--border);
-  padding: 10px 11px;
-  border-radius: 5px;
   margin-top: 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
 }
-.limits summary {
-  cursor: pointer;
-  color: var(--ink);
+.limits .mantine-Accordion-control {
+  padding: 8px 11px;
+}
+.limits .mantine-Accordion-label {
+  font-size: 12px;
   font-weight: 600;
 }
-.limits ul {
-  padding-left: 18px;
-  margin: 6px 0 2px;
-}
-.limits li {
-  margin: 5px 0;
+.limits .mantine-Accordion-content {
+  padding: 0 11px 12px;
 }
 .aside-footer {
   font-size: 11px;
@@ -293,15 +259,8 @@ form {
   font-size: 30px;
 }
 .tag {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 6px 9px;
-  border: 1px solid #cdd8e7;
-  background: #f5f8fc;
-  color: #395579;
-  font-size: 12px;
-  border-radius: 5px;
+  text-transform: none;
+  letter-spacing: 0;
 }
 .trip-context {
   border: 1px solid var(--border);
@@ -347,23 +306,12 @@ form {
   text-align: right;
 }
 .decision {
-  display: flex;
-  gap: 9px;
-  align-items: flex-start;
+  margin-bottom: 11px;
   padding: 10px 12px;
-  border: 1px solid #c4d4ef;
-  background: #edf3ff;
-  border-left: 3px solid var(--accent);
-  color: #274a7a;
+}
+.decision .mantine-Alert-message {
   font-size: 12.5px;
   line-height: 1.5;
-  border-radius: 5px;
-  margin-bottom: 11px;
-}
-.decision svg,
-.notice svg {
-  flex-shrink: 0;
-  margin-top: 2px;
 }
 .route-cards {
   display: grid;
@@ -435,11 +383,6 @@ form {
   margin-bottom: 7px;
 }
 .risk-bar {
-  height: 7px;
-  display: flex;
-  gap: 1px;
-  border-radius: 3px;
-  overflow: hidden;
   margin-bottom: 7px;
 }
 .blocked-reason {
@@ -452,26 +395,10 @@ form {
   margin-top: 8px;
 }
 .empty {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: white;
-  border: 1px dashed #b9c7d8;
-  border-radius: 6px;
   padding: 14px;
-  color: #496688;
 }
-.empty svg {
-  flex-shrink: 0;
-}
-.empty strong {
-  font-size: 14px;
-  color: var(--ink);
-}
-.empty p {
+.empty .mantine-Alert-message {
   font-size: 12.5px;
-  margin: 3px 0;
-  line-height: 1.45;
 }
 .map-card {
   background: #fff;
@@ -566,18 +493,10 @@ form {
   color: var(--muted);
   line-height: 1.4;
 }
-.slider input {
-  width: 100%;
-  accent-color: var(--accent);
-  cursor: pointer;
+.slider {
+  padding: 8px 7px 24px;
 }
-.slider input:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-.slider div {
-  display: flex;
-  justify-content: space-between;
+.slider .mantine-Slider-markLabel {
   font-size: 11px;
   color: var(--muted);
 }
@@ -640,28 +559,11 @@ form {
 }
 .notice {
   margin: 11px 0;
-  background: #fff7e4;
-  border: 1px solid #e8d3a1;
   padding: 11px;
+}
+.notice .mantine-Alert-message {
   font-size: 12.5px;
-  border-radius: 5px;
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  color: #765219;
   line-height: 1.45;
-}
-.notice.error {
-  background: #fff1f1;
-  color: #9b3030;
-  border-color: #edc2c2;
-}
-.notice button {
-  margin-left: auto;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  text-decoration: underline;
 }
 .table-help {
   font-size: 12px;
@@ -794,7 +696,7 @@ footer a {
   min-height: 37px;
   font-size: 13px;
 }
-.form-fields .mantine-TextInput-label {
+.form-fields .mantine-InputWrapper-label {
   width: 100%;
 }
 .form-fields .mantine-SegmentedControl-label {
