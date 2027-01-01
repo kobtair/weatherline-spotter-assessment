@@ -584,6 +584,34 @@ function App() {
         })()
       : "";
 
+  const plannerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = plannerRef.current;
+    const form = panel?.querySelector("form");
+    if (!panel || !form) return;
+    const measure = () => {
+      // Pin the whole panel when it fits; on a shorter desktop allow its
+      // introductory text to scroll away, but only pin if every field fits.
+      const formTop =
+        form.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      const top = panel.offsetHeight + 24 <= window.innerHeight ? 12 : -formTop;
+      const fits =
+        panel.offsetHeight + top + 12 <= window.innerHeight &&
+        formTop + top >= 0 &&
+        formTop + form.offsetHeight + top <= window.innerHeight;
+      panel.style.setProperty("--planner-top", top + "px");
+      panel.dataset.sticky = String(fits);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(form);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
   const resultsRef = useRef<HTMLHeadingElement>(null);
   function resetExample() {
     setOrigin({ ...chicago });
@@ -692,188 +720,191 @@ function App() {
       </header>
       <div className="workspace">
         <aside>
-          <div className="eyebrow">1. Plan your trip</div>
-          <h2>Compare truck routes</h2>
-          <p className="sub">
-            Compare up to 3 truck routes between US cities using arrival-time
-            weather.
-          </p>
-          <div className="example-strip">
-            <span>Try a sample trip</span>
-            <Button
-              variant="subtle"
-              size="compact-xs"
-              type="button"
-              onClick={resetExample}
-              disabled={loading}
-            >
-              Reset example
-            </Button>
-          </div>
-          <form onSubmit={submit} noValidate aria-busy={loading}>
-            <fieldset disabled={loading} className="form-fields">
-              <PlaceInput
-                label="Origin"
-                value={origin}
-                onChange={(v) => {
-                  setOrigin(v);
-                  setIssues((i) => ({ ...i, origin: "" }));
-                }}
-                issue={issues.origin}
-              />
-              <div className="connector" />
-              <PlaceInput
-                label="Destination"
-                value={destination}
-                onChange={(v) => {
-                  setDestination(v);
-                  setIssues((i) => ({ ...i, destination: "" }));
-                }}
-                issue={issues.destination}
-              />
-              <TextInput
-                id="departure"
-                label={
-                  <>
-                    {" "}
-                    Departure <span className="muted">local time</span>{" "}
-                  </>
-                }
-                description={
-                  issues.departure ||
-                  "Now to +48 hours · " +
-                    Intl.DateTimeFormat().resolvedOptions().timeZone
-                }
-                inputWrapperOrder={["label", "input", "description", "error"]}
-                classNames={{
-                  description:
-                    "field-help " + (issues.departure ? "field-error" : ""),
-                }}
-                name="departure"
-                type="datetime-local"
-                min={dateLocal(0)}
-                max={dateLocal(48 * 60)}
-                value={departure}
-                aria-invalid={!!issues.departure}
-                error={!!issues.departure}
-                onChange={(e) => {
-                  setDeparture(e.target.value);
-                  setIssues((i) => ({ ...i, departure: "" }));
-                }}
-                required
-              />
-
-              <TextInput
-                id="weight"
-                label={
-                  <>
-                    {" "}
-                    Cargo weight <span className="muted">lb</span>{" "}
-                  </>
-                }
-                description={
-                  issues.weight ||
-                  "0–100,000 lb. Heavier loads can increase wind risk."
-                }
-                inputWrapperOrder={["label", "input", "description", "error"]}
-                classNames={{
-                  description:
-                    "field-help " + (issues.weight ? "field-error" : ""),
-                }}
-                name="weight"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                max="100000"
-                step="any"
-                value={weight}
-                aria-invalid={!!issues.weight}
-                error={!!issues.weight}
-                onChange={(e) => {
-                  setWeight(e.target.value);
-                  setIssues((i) => ({ ...i, weight: "" }));
-                }}
-                required
-              />
-
-              <label id="spacing-label">Weather sampling interval</label>
-              <SegmentedControl
-                fullWidth
-                size="xs"
-                name="sampling"
-                aria-labelledby="spacing-label"
-                aria-describedby="spacing-help"
-                value={String(interval)}
-                onChange={(value) => setInterval(Number(value))}
+          <div ref={plannerRef} className="planner-panel">
+            <div className="eyebrow">1. Plan your trip</div>
+            <h2>Compare truck routes</h2>
+            <p className="sub">
+              Compare up to 3 truck routes between US cities using arrival-time
+              weather.
+            </p>
+            <div className="example-strip">
+              <span>Try a sample trip</span>
+              <Button
+                variant="subtle"
+                size="compact-xs"
+                type="button"
+                onClick={resetExample}
                 disabled={loading}
-                data={[10, 25, 50].map((n) => ({
-                  label: n + " mi",
-                  value: String(n),
-                }))}
-              />
-              <small id="spacing-help" className="field-help">
-                {interval === 10
-                  ? "Most detail. Long trips may need wider spacing."
-                  : interval === 25
-                    ? "Balanced detail. Recommended for most trips."
-                    : "Fewer samples. Useful for longer trips."}
-              </small>
-            </fieldset>
-            <Button
-              className="compare-action"
-              fullWidth
-              size="md"
-              loading={loading}
-              disabled={loading}
-              type="submit"
-              rightSection={<ArrowRight size={18} aria-hidden="true" />}
-              justify="space-between"
-            >
-              {loading
-                ? "Calculating routes."
-                : stale
-                  ? "Recompare routes"
-                  : "Compare routes"}
-            </Button>
-          </form>
-          {error && (
-            <div className="notice error" role="alert">
-              <AlertTriangle size={16} />
-              {error}
-              {result && " Showing last successful comparison."}
+              >
+                Reset example
+              </Button>
             </div>
-          )}
-          <div className="rules">
-            <ShieldCheck size={21} />
-            <div>
-              <strong>Safety-first ranking</strong>
-              <p>
-                No-travel conditions exclude a route. Then compare severe miles,
-                high miles, average risk and time.
-              </p>
+            <form onSubmit={submit} noValidate aria-busy={loading}>
+              <fieldset disabled={loading} className="form-fields">
+                <PlaceInput
+                  label="Origin"
+                  value={origin}
+                  onChange={(v) => {
+                    setOrigin(v);
+                    setIssues((i) => ({ ...i, origin: "" }));
+                  }}
+                  issue={issues.origin}
+                />
+                <div className="connector" />
+                <PlaceInput
+                  label="Destination"
+                  value={destination}
+                  onChange={(v) => {
+                    setDestination(v);
+                    setIssues((i) => ({ ...i, destination: "" }));
+                  }}
+                  issue={issues.destination}
+                />
+                <TextInput
+                  id="departure"
+                  label={
+                    <>
+                      {" "}
+                      Departure <span className="muted">local time</span>{" "}
+                    </>
+                  }
+                  description={
+                    issues.departure ||
+                    "Now to +48 hours · " +
+                      Intl.DateTimeFormat().resolvedOptions().timeZone
+                  }
+                  inputWrapperOrder={["label", "input", "description", "error"]}
+                  classNames={{
+                    description:
+                      "field-help " + (issues.departure ? "field-error" : ""),
+                  }}
+                  name="departure"
+                  type="datetime-local"
+                  min={dateLocal(0)}
+                  max={dateLocal(48 * 60)}
+                  value={departure}
+                  aria-invalid={!!issues.departure}
+                  error={!!issues.departure}
+                  onChange={(e) => {
+                    setDeparture(e.target.value);
+                    setIssues((i) => ({ ...i, departure: "" }));
+                  }}
+                  required
+                />
+
+                <TextInput
+                  id="weight"
+                  label={
+                    <>
+                      {" "}
+                      Cargo weight <span className="muted">lb</span>{" "}
+                    </>
+                  }
+                  description={
+                    issues.weight ||
+                    "0–100,000 lb. Heavier loads can increase wind risk."
+                  }
+                  inputWrapperOrder={["label", "input", "description", "error"]}
+                  classNames={{
+                    description:
+                      "field-help " + (issues.weight ? "field-error" : ""),
+                  }}
+                  name="weight"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="100000"
+                  step="any"
+                  value={weight}
+                  aria-invalid={!!issues.weight}
+                  error={!!issues.weight}
+                  onChange={(e) => {
+                    setWeight(e.target.value);
+                    setIssues((i) => ({ ...i, weight: "" }));
+                  }}
+                  required
+                />
+
+                <label id="spacing-label">Weather sampling interval</label>
+                <SegmentedControl
+                  fullWidth
+                  size="xs"
+                  name="sampling"
+                  aria-labelledby="spacing-label"
+                  aria-describedby="spacing-help"
+                  value={String(interval)}
+                  onChange={(value) => setInterval(Number(value))}
+                  disabled={loading}
+                  data={[10, 25, 50].map((n) => ({
+                    label: n + " mi",
+                    value: String(n),
+                  }))}
+                />
+                <small id="spacing-help" className="field-help">
+                  {interval === 10
+                    ? "Most detail. Long trips may need wider spacing."
+                    : interval === 25
+                      ? "Balanced detail. Recommended for most trips."
+                      : "Fewer samples. Useful for longer trips."}
+                </small>
+              </fieldset>
+              <Button
+                className="compare-action"
+                fullWidth
+                size="md"
+                loading={loading}
+                disabled={loading}
+                type="submit"
+                rightSection={<ArrowRight size={18} aria-hidden="true" />}
+                justify="space-between"
+              >
+                {loading
+                  ? "Calculating routes."
+                  : stale
+                    ? "Recompare routes"
+                    : "Compare routes"}
+              </Button>
+            </form>
+            {error && (
+              <div className="notice error" role="alert">
+                <AlertTriangle size={16} />
+                {error}
+                {result && " Showing last successful comparison."}
+              </div>
+            )}
+            <div className="rules">
+              <ShieldCheck size={21} />
+              <div>
+                <strong>Safety-first ranking</strong>
+                <p>
+                  No-travel conditions exclude a route. Then compare severe
+                  miles, high miles, average risk and time.
+                </p>
+              </div>
             </div>
-          </div>
-          <details className="limits">
-            <summary>What can I compare?</summary>
-            <ul>
-              <li>US cities only. Choose a city from search.</li>
-              <li>
-                Depart within 48 hours; later arrival forecasts may be missing.
-              </li>
-              <li>Up to three distinct routes, depending on the provider.</li>
-              <li>
-                Long trips at 10 mi may exceed the 300-sample limit. Use 25 or
-                50 mi.
-              </li>
-              <li>
-                No Travel and missing weather exclude a recommendation. Severe
-                risk still needs judgment.
-              </li>
-            </ul>
-          </details>
-          <div className="aside-footer">
-            Weather forecasts are advisory. Verify road conditions and carrier
-            requirements before departure.
+            <details className="limits">
+              <summary>What can I compare?</summary>
+              <ul>
+                <li>US cities only. Choose a city from search.</li>
+                <li>
+                  Depart within 48 hours; later arrival forecasts may be
+                  missing.
+                </li>
+                <li>Up to three distinct routes, depending on the provider.</li>
+                <li>
+                  Long trips at 10 mi may exceed the 300-sample limit. Use 25 or
+                  50 mi.
+                </li>
+                <li>
+                  No Travel and missing weather exclude a recommendation. Severe
+                  risk still needs judgment.
+                </li>
+              </ul>
+            </details>
+            <div className="aside-footer">
+              Weather forecasts are advisory. Verify road conditions and carrier
+              requirements before departure.
+            </div>
           </div>
         </aside>
         <section className="content">

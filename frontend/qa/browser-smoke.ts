@@ -135,6 +135,46 @@ try {
   await page
     .locator('.map-shell[data-map-ready="true"]')
     .waitFor({ timeout: 45000 });
+  // The user must be able to change a trip when viewing checkpoints, without a nested scrollbar.
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector(".planner-panel")
+          ?.getAttribute("data-sticky") === "true",
+    );
+    await page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+    const position = await page.locator(".planner-panel").evaluate((el) => ({
+      origin: el.querySelector("#origin")!.getBoundingClientRect().top,
+      action: el.querySelector(".compare-action")!.getBoundingClientRect()
+        .bottom,
+      mode: getComputedStyle(el).position,
+      overflow: getComputedStyle(el).overflowY,
+      scrollTop: el.scrollTop,
+      scrollY: window.scrollY,
+      height: window.innerHeight,
+    }));
+    assert.ok(position.scrollY > 100, "Results must actually scroll");
+    assert.equal(position.mode, "sticky");
+    assert.equal(position.overflow, "visible");
+    assert.equal(position.scrollTop, 0);
+    assert.ok(
+      position.origin >= 0 && position.action <= position.height,
+      JSON.stringify(position),
+    );
+    await page.screenshot({
+      path: "qa-artifacts/sticky-" + viewport.height + ".png",
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  console.log("STICKY PLANNER / VISIBLE FIELDS AT CHECKPOINTS PASS");
   await page.waitForTimeout(3000);
   assert.equal(await page.locator(".maplibregl-canvas").count(), 1);
   assert.equal(await page.locator(".map-error").count(), 0);

@@ -109,7 +109,7 @@ header {
   margin: auto;
   min-height: calc(100vh - 66px);
 }
-/* One document scroll: the planner participates in normal layout, even on short screens. */
+/* The planner uses document scrolling; a fitting panel can follow the results. */
 aside {
   background: var(--surface);
   border-right: 1px solid var(--border);
@@ -117,6 +117,12 @@ aside {
   min-width: 0;
   min-height: 0;
   align-self: stretch;
+}
+@media (min-width: 681px) {
+  .planner-panel[data-sticky="true"] {
+    position: sticky;
+    top: var(--planner-top, 12px);
+  }
 }
 .eyebrow {
   font-size: 12px;
