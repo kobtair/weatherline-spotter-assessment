@@ -34,7 +34,6 @@ import type { GeoJSONSource } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import {
   Route,
-  Truck,
   Wind,
   CloudRain,
   Snowflake,
@@ -726,6 +725,7 @@ function App() {
     [weight, setWeight] = useState("32000"),
     [interval, setInterval] = useState(25);
   const [result, setResult] = useState<Comparison | null>(null),
+    [checkedAt, setCheckedAt] = useState<Date | null>(null),
     [compared, setCompared] = useState<{
       key: string;
       origin: string;
@@ -885,6 +885,7 @@ function App() {
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Route planning failed");
       setResult(data);
+      setCheckedAt(new Date());
       setCompared(snapshot);
       if (window.matchMedia("(max-width: 680px)").matches)
         requestAnimationFrame(() =>
@@ -904,21 +905,63 @@ function App() {
   }
   return (
     <main>
-      <header>
-        <div className="brand">
-          <ThemeIcon className="mark" size={38} variant="light" radius="md">
-            <Route size={25} />
-          </ThemeIcon>
-          <div>
+      <header className="app-toolbar">
+        <Group className="toolbar-workspace" gap={12} wrap="nowrap">
+          <Group className="toolbar-brand" gap={7} wrap="nowrap">
+            <ThemeIcon variant="transparent" color="blue" size={24}>
+              <Route size={21} strokeWidth={2.15} aria-hidden="true" />
+            </ThemeIcon>
             <h1>Weatherline</h1>
-            <p>Truck route planner</p>
-          </div>
-        </div>
-        <div className="header-right">
-          <span className="live-dot" /> Live forecast · US corridors{" "}
-          <span className="header-divider" /> <Truck size={19} /> Dispatcher
-          view
-        </div>
+          </Group>
+          <span className="toolbar-divider" aria-hidden="true" />
+          <Text component="span" size="sm" fw={500} className="toolbar-section">
+            Route planner
+          </Text>
+        </Group>
+        <Group
+          className="toolbar-forecast"
+          gap={10}
+          wrap="wrap"
+          aria-live="polite"
+        >
+          <Text component="span" size="xs" c="dimmed">
+            Forecast:{" "}
+            <Anchor
+              href="https://open-meteo.com/"
+              target="_blank"
+              rel="noreferrer"
+              size="xs"
+            >
+              Open-Meteo
+            </Anchor>
+          </Text>
+          <span className="toolbar-divider" aria-hidden="true" />
+          <Text
+            component="span"
+            size="xs"
+            c="dimmed"
+            title="Time of the last successful comparison; provider forecasts may be cached."
+          >
+            {loading ? (
+              "Checking forecast…"
+            ) : checkedAt ? (
+              <>
+                Checked{" "}
+                <time dateTime={checkedAt.toISOString()}>
+                  {new Intl.DateTimeFormat("en-GB", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZone: "UTC",
+                    hourCycle: "h23",
+                  }).format(checkedAt)}{" "}
+                  UTC
+                </time>
+              </>
+            ) : (
+              "Not yet checked"
+            )}
+          </Text>
+        </Group>
       </header>
       <div className="workspace">
         <aside>

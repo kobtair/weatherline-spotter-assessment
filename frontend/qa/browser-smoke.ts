@@ -27,6 +27,25 @@ try {
     await page.evaluate(() => document.fonts.check('400 13px "IBM Plex Sans"')),
     true,
   );
+  const toolbar = page.locator(".app-toolbar");
+  await toolbar.getByText("Not yet checked").waitFor();
+  assert.equal(
+    await toolbar.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(255, 255, 255)",
+  );
+  assert.ok((await toolbar.boundingBox())!.height <= 60);
+  await page.screenshot({ path: "qa-artifacts/toolbar-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(
+    await toolbar.getByRole("link", { name: "Open-Meteo" }).isVisible(),
+    true,
+  );
+  assert.ok(
+    await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  await page.screenshot({ path: "qa-artifacts/toolbar-mobile.png" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  console.log("COMPACT WHITE TOOLBAR / SOURCE / MOBILE FIT PASS");
   // Short desktop window must use document scroll, never a clipping planner scrollport.
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.locator(".aside-footer").scrollIntoViewIfNeeded();
@@ -169,6 +188,13 @@ try {
   const resp = await responsePromise;
   assert.equal(resp.status(), 200);
   const live = await resp.json();
+  await toolbar.locator("time").waitFor();
+  assert.match(await toolbar.locator("time").innerText(), /\d{2}:\d{2} UTC/);
+  assert.ok(
+    Date.now() -
+      Date.parse((await toolbar.locator("time").getAttribute("datetime"))!) <
+      60_000,
+  );
   await page.locator(".route-card").first().waitFor({ timeout: 120000 });
   console.log("LIVE REQUEST MS", Date.now() - start);
   assert.equal(await page.locator(".route-card").count(), 3);
