@@ -4,7 +4,7 @@ import {
   MantineProvider,
   createTheme,
   Input,
-  TextInput,
+  InputBase,
   Button,
   SegmentedControl,
   Combobox,
@@ -148,22 +148,18 @@ function PlaceInput({
   issue?: string;
 }) {
   const id = label.toLowerCase();
-  const [query, setQuery] = useState(value?.name || "");
+  const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<Place[]>([]);
   const [status, setStatus] = useState("idle");
-  const [focused, setFocused] = useState(false);
   const combobox = useCombobox({
-    opened: focused && suggestions.length > 0,
-    onOpenedChange: setFocused,
-    onDropdownClose: () => combobox.resetSelectedOption(),
+    onDropdownOpen: () => combobox.focusSearchInput(),
+    onDropdownClose: () => {
+      combobox.resetSelectedOption();
+      setQuery("");
+      combobox.focusTarget();
+    },
   });
   useEffect(() => {
-    if (value) {
-      setQuery(value.name);
-      setSuggestions([]);
-      setStatus("idle");
-      return;
-    }
     if (query.trim().length < 2) {
       setSuggestions([]);
       setStatus("idle");
@@ -195,40 +191,28 @@ function PlaceInput({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, value]);
-  function choose(p: Place) {
-    setQuery(p.name);
-    onChange(p);
-    setSuggestions([]);
-    setFocused(false);
-  }
-  const hint = value
-    ? "Location selected"
-    : status === "empty"
-      ? "No US city found. Try a nearby city or check spelling."
-      : status === "error"
-        ? "Search unavailable. Edit the city to retry."
-        : status === "pending"
-          ? "Searching US cities…"
-          : suggestions.length
-            ? "Choose a matching city below."
-            : "Enter at least 2 characters and select a match.";
+  }, [query]);
+  const hint = value ? "Location selected" : "Select a matching US city.";
   return (
     <div className="place">
       <Combobox
         store={combobox}
-        withinPortal={false}
+        withinPortal
         onOptionSubmit={(index) => {
-          const place = suggestions[Number(index)];
-          if (place) choose(place);
+          if (index === "clear") onChange(null);
+          else {
+            const choice = suggestions[Number(index)];
+            if (choice) onChange(choice);
+          }
           combobox.closeDropdown();
         }}
       >
-        <Combobox.Target withExpandedAttribute>
-          <TextInput
+        <Combobox.Target targetType="button" withExpandedAttribute>
+          <InputBase
+            component="button"
+            type="button"
             label={label}
             description={issue || hint}
-            descriptionProps={{ "aria-live": "polite" }}
             inputWrapperOrder={["label", "input", "description", "error"]}
             classNames={{
               description:
@@ -236,31 +220,47 @@ function PlaceInput({
                 (issue ? "field-error" : value ? "field-valid" : ""),
             }}
             id={id}
-            name={id}
-            autoComplete="off"
-            value={value?.name ?? query}
             aria-label={label}
             aria-invalid={!!issue}
             error={!!issue}
             leftSection={<MapPin size={16} aria-hidden="true" />}
-            rightSection={
-              status === "pending" ? <Loader size={15} /> : undefined
-            }
+            rightSection={<Combobox.Chevron />}
             rightSectionPointerEvents="none"
-            onChange={(e) => {
-              setQuery(e.currentTarget.value);
-              onChange(null);
-              setFocused(true);
-              combobox.resetSelectedOption();
-            }}
-            onFocus={() => setFocused(true)}
-            onClick={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder="Search a US city."
-          />
+            onClick={() => combobox.toggleDropdown()}
+            pointer
+          >
+            {value?.name || (
+              <Input.Placeholder>Select a US city</Input.Placeholder>
+            )}
+          </InputBase>
         </Combobox.Target>
         <Combobox.Dropdown>
+          <Combobox.Search
+            value={query}
+            aria-label={"Search " + label.toLowerCase() + " cities"}
+            placeholder="Search US cities..."
+            onChange={(e) => {
+              setQuery(e.currentTarget.value);
+              combobox.resetSelectedOption();
+            }}
+          />
           <Combobox.Options mah={220} style={{ overflowY: "auto" }}>
+            {status === "pending" ? (
+              <Combobox.Empty>
+                <Loader size={15} /> Searching US cities...
+              </Combobox.Empty>
+            ) : status === "error" ? (
+              <Combobox.Empty>Search unavailable. Try again.</Combobox.Empty>
+            ) : status === "empty" ? (
+              <Combobox.Empty>No matching US cities.</Combobox.Empty>
+            ) : query.trim().length < 2 ? (
+              <Combobox.Empty>Type at least 2 characters.</Combobox.Empty>
+            ) : null}
+            {query.trim().length < 2 && value && (
+              <Combobox.Option value="clear">
+                Clear selected city
+              </Combobox.Option>
+            )}
             {suggestions.map((p, i) => (
               <Combobox.Option value={String(i)} key={p.name + p.lat}>
                 {p.name}
@@ -794,6 +794,9 @@ function App() {
                   value={departure ? departure.replace("T", " ") + ":00" : null}
                   valueFormat="DD MMM YYYY, hh:mm A"
                   timePickerProps={{ format: "12h", withDropdown: true }}
+                  submitButtonProps={{
+                    "aria-label": "Apply departure date and time",
+                  }}
                   popoverProps={{ withinPortal: true }}
                   clearable
                   clearButtonProps={{ "aria-label": "Clear departure" }}

@@ -68,27 +68,74 @@ try {
     "true",
   );
   await page.getByRole("button", { name: "Reset example" }).click();
-  await page.getByRole("combobox", { name: "Origin" }).fill("");
+  await page.locator("#origin").click();
+  await page.getByRole("option", { name: "Clear selected city" }).click();
   await page.getByRole("button", { name: "Compare routes" }).click();
   await page.getByText("Select an origin from the US city matches.").waitFor();
   await page.getByRole("button", { name: "Reset example" }).click();
   await page.waitForFunction(() =>
-    (document.getElementById("origin") as HTMLInputElement).value.includes(
-      "Chicago",
-    ),
+    document.getElementById("origin")!.textContent!.includes("Chicago"),
   );
-  assert.match(
-    await page.getByRole("combobox", { name: "Origin" }).inputValue(),
-    /Chicago/,
-  );
-  const departure = page.locator("#departure");
-  await departure.click();
-  const calendar = page.locator(".mantine-DateTimePicker-calendar");
-  await page.locator(".mantine-DateTimePicker-day").first().waitFor();
-  assert.ok(
-    (await page.locator(".mantine-DateTimePicker-day:disabled").count()) > 0,
-  );
+  assert.match(await page.locator("#origin").innerText(), /Chicago/);
+  await page.locator("#origin").click();
+  await page.getByLabel("Search origin cities").fill("x");
   await page.keyboard.press("Escape");
+  assert.match(await page.locator("#origin").innerText(), /Chicago/);
+  const departure = page.locator("#departure");
+  async function checkCalendar(width: number, height: number) {
+    await page.setViewportSize({ width, height });
+    await departure.click();
+    const calendar = page.locator("#departure-dropdown");
+    await calendar.waitFor();
+    await page.waitForTimeout(300);
+    const layout = await calendar.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const weekdays = [...el.querySelectorAll("thead th")].map(
+        (cell) => cell.getBoundingClientRect().left,
+      );
+      return {
+        width: b.width,
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        weekdays,
+      };
+    });
+    assert.ok(layout.width < 350 && layout.left >= 0 && layout.right <= width);
+    assert.ok(layout.top >= 0 && layout.bottom <= height);
+    assert.equal(layout.weekdays.length, 7);
+    assert.ok(
+      layout.weekdays.every(
+        (left, i) => !i || left > layout.weekdays[i - 1] + 15,
+      ),
+    );
+    assert.ok(
+      (await calendar.locator(".mantine-DateTimePicker-day:disabled").count()) >
+        0,
+    );
+    await page.screenshot({ path: "qa-artifacts/calendar-" + width + ".png" });
+    await page.keyboard.press("Escape");
+    await calendar.waitFor({ state: "hidden" });
+  }
+  await checkCalendar(1914, 519);
+  await checkCalendar(390, 844);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const originalDate = await departure.innerText();
+  await departure.click();
+  const dateDropdown = page.locator("#departure-dropdown");
+  await dateDropdown
+    .locator(".mantine-DateTimePicker-day:not(:disabled)")
+    .nth(1)
+    .click();
+  await page
+    .getByRole("button", { name: "Apply departure date and time" })
+    .click();
+  await dateDropdown.waitFor({ state: "hidden" });
+  assert.notEqual(await departure.innerText(), originalDate);
+  console.log(
+    "COMPACT CALENDAR / SEVEN VISIBLE COLUMNS / MOBILE / DATE SELECTION PASS",
+  );
   await page.getByRole("button", { name: "Clear departure" }).click();
   await page.getByRole("button", { name: "Compare routes" }).click();
   await page
@@ -277,31 +324,30 @@ try {
   await page.getByText("Routing service returned 2 distinct routes.").waitFor();
   console.log("SIMULATED ALL NO-TRAVEL / FEWER ALTERNATIVES PASS");
   await page.unroute("**/api/compare");
-  await page.getByRole("combobox", { name: "Origin" }).fill("Boston");
+  await page.locator("#origin").click();
+  await page.getByLabel("Search origin cities").fill("Boston");
   await page
     .getByRole("option", { name: /Boston, Massachusetts/ })
     .waitFor({ timeout: 20000 });
   await page.getByRole("option", { name: /Boston, Massachusetts/ }).click();
   await page.waitForFunction(() =>
-    (document.getElementById("origin") as HTMLInputElement).value.includes(
-      "Boston",
-    ),
+    document.getElementById("origin")!.textContent!.includes("Boston"),
   );
   assert.match(
-    await page.getByRole("combobox", { name: "Origin" }).inputValue(),
+    await page.locator("#origin").innerText(),
     /Boston, Massachusetts/,
   );
-  const city = page.getByRole("combobox", { name: "Origin" });
-  await city.fill("Boston");
+  const city = page.locator("#origin");
+  await city.click();
+  const search = page.getByLabel("Search origin cities");
+  await search.fill("Boston");
   await page
     .getByRole("option", { name: /Boston, Massachusetts/ })
     .waitFor({ timeout: 20000 });
-  await city.press("ArrowDown");
-  await city.press("Enter");
+  await search.press("ArrowDown");
+  await search.press("Enter");
   await page.waitForFunction(() =>
-    (document.getElementById("origin") as HTMLInputElement).value.includes(
-      "Boston,",
-    ),
+    document.getElementById("origin")!.textContent!.includes("Boston,"),
   );
   assert.equal(await city.getAttribute("aria-expanded"), "false");
   const sampling = page.getByRole("radio", { name: "25 mi" });

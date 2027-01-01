@@ -576,36 +576,36 @@ form {
   border-radius: 5px;
   background: white;
 }
-table {
+.table-wrap table {
   width: 100%;
   border-collapse: collapse;
   white-space: nowrap;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
-th,
-td {
+.table-wrap th,
+.table-wrap td {
   text-align: left;
   padding: 9px 12px;
   border-bottom: 1px solid #e6eaf0;
 }
-th {
+.table-wrap th {
   background: #edf1f6;
   color: #45566c;
   font-size: 12px;
   font-weight: 600;
 }
-th svg {
+.table-wrap th svg {
   vertical-align: middle;
 }
-tbody tr {
+.table-wrap tbody tr {
   cursor: pointer;
 }
-tbody tr:hover td,
-.selected-point td {
+.table-wrap tbody tr:hover td,
+.table-wrap .selected-point td {
   background: #edf3ff;
 }
-tbody tr:last-child td {
+.table-wrap tbody tr:last-child td {
   border-bottom: 0;
 }
 .mile-button {
