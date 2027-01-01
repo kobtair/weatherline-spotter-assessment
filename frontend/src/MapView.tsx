@@ -85,19 +85,27 @@ export function MapView({
   callbacks.current = { onSelect, onCheckpoint, routes, active };
   useEffect(() => {
     if (!node.current) return;
-    const map = new maplibregl.Map({
-      container: node.current,
-      style: "https://tiles.openfreemap.org/styles/positron",
-      center: [-87.2, 40.8],
-      zoom: 6,
-      scrollZoom: true,
-      dragPan: true,
-      doubleClickZoom: true,
-      touchZoomRotate: true,
-      keyboard: true,
-      // Desktop map-first; touch devices preserve document scroll until expanded.
-      cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: node.current,
+        style: "https://tiles.openfreemap.org/styles/positron",
+        center: [-87.2, 40.8],
+        zoom: 6,
+        scrollZoom: true,
+        dragPan: true,
+        doubleClickZoom: true,
+        touchZoomRotate: true,
+        keyboard: true,
+        // Desktop map-first; touch devices preserve document scroll until expanded.
+        cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
+      });
+    } catch {
+      // GPU initialization can fail on remote desktops or restricted browsers.
+      // Keep the trip planner, route cards and checkpoint table usable.
+      setMapError(true);
+      return;
+    }
     mapRef.current = map;
     const recordCamera = () => {
       if (!shell.current) return;
@@ -370,8 +378,8 @@ export function MapView({
       )}
       {mapError && !ready && (
         <div className="map-error">
-          Basemap temporarily unavailable. Route data can still be reviewed in
-          the checkpoint table.
+          Interactive map unavailable in this browser. You can still compare
+          routes and review forecast checkpoints below.
         </div>
       )}
     </div>
