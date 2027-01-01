@@ -4,6 +4,7 @@ import logging
 import math
 import os
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.cache import cache
 from django.http import JsonResponse
@@ -52,6 +53,16 @@ def health(request):
     return JsonResponse({"status": "ok"})
 
 
+def valid_timezone(value):
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    return True
+
+
 @require_GET
 def places(request):
     denied = review_guard(request, "places")
@@ -83,8 +94,10 @@ def places(request):
                         ),
                         "lat": p["latitude"],
                         "lon": p["longitude"],
+                        "timezone": p["timezone"],
                     }
                     for p in response.get("results", [])
+                    if valid_timezone(p.get("timezone"))
                 ]
             }
         )

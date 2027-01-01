@@ -74,3 +74,11 @@ Route selection: wider line targets, nearest projected route selection, and a pe
 Install the development-only linter with `python -m pip install -r backend/requirements-dev.txt` from the repository root. Run `python -m ruff check backend` and `python -m ruff format --check backend`. Formatting and lint configuration are checked in. From frontend, run `bun run format:check`, `bun run typecheck` and `bun run build`. The strict TypeScript check also rejects unused locals and parameters.
 
 The deterministic backend suite now tests malformed request fields, malformed provider responses, the server-owned forecast-hour window, an empty route response, and a known No Travel endpoint combined with missing data. These are regression cases, not additional product features. The risk thresholds and recommendation order remain unchanged.
+
+## Interface motion
+
+Route cards use a 280 ms entrance with a 45 ms stagger; selecting routes and inspecting checkpoints uses short opacity and outline transitions. An indeterminate loading bar communicates work without inventing a completion percentage. Existing successful results remain visible while a fresh comparison is pending. Map routes, risk values, and forecast categories are never animated or interpolated, so the data always describes the selected route and hour. CSS honors reduced-motion preferences. Run `bun qa/motion.ts` from frontend (with both services running) for live-route, delayed-response, selection, repeated comparisons, rapid submissions, slider dragging, mobile and reduced-motion checks.
+
+## Departure and display timezones
+
+Each city has an IANA timezone from the geocoder. The planner displays the origin wall-clock time, preserves the selected instant when changing origins, and sends ISO UTC timestamps to the backend. Checkpoints and the forecast timeline show the **compared origin** timezone consistently, including abbreviations, even on cross-timezone trips; this is not the local clock at each individual checkpoint. Ambiguous or nonexistent daylight-saving times are rejected. Run `bun test qa/timezones.test.ts` inside frontend.

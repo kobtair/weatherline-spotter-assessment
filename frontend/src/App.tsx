@@ -45,6 +45,8 @@ import {
   samePlace,
   duration,
   dateLocal,
+  departureInstant,
+  wallTime,
   stamp,
 } from "./domain";
 import { PlaceInput } from "./PlaceInput";
@@ -78,6 +80,7 @@ export function App() {
       origin: string;
       destination: string;
       departure: string;
+      timezone: string;
       weight: string;
       interval: number;
     } | null>(null),
@@ -88,6 +91,9 @@ export function App() {
     [error, setError] = useState(""),
     [point, setPoint] = useState<Checkpoint | null>(null),
     [base, setBase] = useState(Math.floor(Date.now() / 3600000) * 3600000);
+  const inFlight = useRef(false);
+  const originZone = origin?.timezone ?? chicago.timezone;
+  const resultZone = compared?.timezone ?? originZone;
   const chosen = result?.routes.find((r) => r.id === active);
   const best = result?.routes.find((r) => r.id === result.recommended_id);
   const tripKey = JSON.stringify([
@@ -183,13 +189,16 @@ export function App() {
       next.destination = "Select a destination from the US city matches.";
     if (origin && destination && samePlace(origin, destination))
       next.destination = "Choose a different city from the origin.";
-    const when = Date.parse(departure);
+    const when = departureInstant(departure, originZone);
     if (
       !Number.isFinite(when) ||
       when < Date.now() - 60000 ||
       when > Date.now() + 48 * 3600000
     )
-      next.departure = "Choose a departure from now through the next 48 hours.";
+      next.departure =
+        departure && !Number.isFinite(when)
+          ? "Choose an unambiguous origin-local time (avoid daylight-saving clock changes)."
+          : "Choose a departure from now through the next 48 hours.";
     if (
       !weight.trim() ||
       !Number.isFinite(Number(weight)) ||
@@ -204,17 +213,22 @@ export function App() {
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (inFlight.current) return;
     setError("");
-    if (!validate() || !origin || !destination || loading) return;
+    if (!validate() || !origin || !destination) return;
     const snapshot = {
       key: tripKey,
       origin: origin.name,
       destination: destination.name,
-      departure,
+      departure: new Date(
+        departureInstant(departure, originZone),
+      ).toISOString(),
+      timezone: originZone,
       weight,
       interval,
     };
     setError("");
+    inFlight.current = true;
     setLoading(true);
     setPoint(null);
     try {
@@ -224,7 +238,7 @@ export function App() {
         body: JSON.stringify({
           origin: [origin.lat, origin.lon],
           destination: [destination.lat, destination.lon],
-          departure: new Date(departure).toISOString(),
+          departure: snapshot.departure,
           weight: Number(weight),
           interval,
         }),
@@ -250,6 +264,7 @@ export function App() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to calculate routes.");
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   }
@@ -337,8 +352,18 @@ export function App() {
                   label="Origin"
                   value={origin}
                   onChange={(v) => {
+                    const instant = departureInstant(departure, originZone);
+                    if (!v) {
+                      setDeparture("");
+                    } else if (!origin || v.timezone !== originZone) {
+                      setDeparture(
+                        Number.isFinite(instant)
+                          ? wallTime(instant, v.timezone)
+                          : dateLocal(v.timezone),
+                      );
+                    }
                     setOrigin(v);
-                    setIssues((i) => ({ ...i, origin: "" }));
+                    setIssues((i) => ({ ...i, origin: "", departure: "" }));
                   }}
                   issue={issues.origin}
                 />
@@ -357,13 +382,13 @@ export function App() {
                   label={
                     <>
                       {" "}
-                      Departure <span className="muted">local time</span>{" "}
+                      Departure <span className="muted">origin time</span>{" "}
                     </>
                   }
                   description={
                     issues.departure ||
                     "Now to +48 hours · " +
-                      Intl.DateTimeFormat().resolvedOptions().timeZone
+                      (origin?.timezone ?? "Select origin")
                   }
                   inputWrapperOrder={["label", "input", "description", "error"]}
                   classNames={{
@@ -371,8 +396,8 @@ export function App() {
                       "field-help " + (issues.departure ? "field-error" : ""),
                   }}
                   name="departure"
-                  minDate={dateLocal(0).slice(0, 10)}
-                  maxDate={dateLocal(48 * 60).slice(0, 10)}
+                  minDate={dateLocal(originZone, 0).slice(0, 10)}
+                  maxDate={dateLocal(originZone, 48 * 60).slice(0, 10)}
                   value={departure ? departure.replace("T", " ") + ":00" : null}
                   valueFormat="DD MMM YYYY, hh:mm A"
                   timePickerProps={{ format: "12h", withDropdown: true }}
@@ -382,7 +407,7 @@ export function App() {
                   popoverProps={{ withinPortal: true }}
                   clearable
                   clearButtonProps={{ "aria-label": "Clear departure" }}
-                  disabled={loading}
+                  disabled={loading || !origin}
                   aria-invalid={!!issues.departure}
                   error={!!issues.departure}
                   onChange={(value) => {
@@ -555,7 +580,7 @@ export function App() {
               </strong>
               <span>
                 {compared.origin} → {compared.destination} ·{" "}
-                {stamp(compared.departure)} ·{" "}
+                {stamp(compared.departure, compared.timezone)} ·{" "}
                 {Number(compared.weight).toLocaleString()} lb · every{" "}
                 {compared.interval} mi
               </span>
@@ -597,14 +622,29 @@ export function App() {
           <div className="section-title">
             <h3>Route comparison</h3>
             <span>
-              {result
-                ? result.routes.length + " distinct alternatives"
-                : "Awaiting trip calculation"}
+              {loading
+                ? "Calculating routes..."
+                : result
+                  ? result.routes.length + " distinct alternatives"
+                  : "Awaiting trip calculation"}
             </span>
           </div>
+          <div
+            className="comparison-progress"
+            data-loading={loading}
+            aria-hidden="true"
+          />
+          {loading && (
+            <Text size="xs" c="dimmed" mb="xs" role="status">
+              Fetching truck routes and arrival-time weather.
+              {result &&
+                " Keeping the last comparison visible until the new one is ready."}
+            </Text>
+          )}
           {best && (
             <Alert
-              className="decision"
+              key={`decision:${checkedAt?.getTime()}`}
+              className="decision motion-result"
               role="status"
               icon={<ShieldCheck size={17} />}
             >
@@ -620,7 +660,7 @@ export function App() {
             </Alert>
           )}
           {result ? (
-            <div className="route-cards">
+            <div className="route-cards" key={`routes:${checkedAt?.getTime()}`}>
               {result.routes.map((r) => (
                 <UnstyledButton
                   key={r.id}
@@ -736,7 +776,8 @@ export function App() {
             />
             {point && (
               <Paper
-                className="checkpoint-overlay"
+                className="checkpoint-overlay motion-detail"
+                key={`${active}:${point.mile}:${point.eta}`}
                 shadow="md"
                 withBorder
                 role="status"
@@ -747,7 +788,7 @@ export function App() {
                   onClick={() => setPoint(null)}
                 />
                 <strong>
-                  Mile {point.mile.toFixed(1)} · {stamp(point.eta)}
+                  Mile {point.mile.toFixed(1)} · {stamp(point.eta, resultZone)}
                 </strong>
                 <RiskBadge risk={point.risk} />
                 <div className="point-weather">
@@ -774,7 +815,7 @@ export function App() {
               ))}
             </div>
             {loading && (
-              <div className="map-loading" role="status">
+              <div className="map-loading motion-loading" aria-hidden="true">
                 <Loader size="xs" /> Matching routes to hourly weather…
               </div>
             )}
@@ -797,7 +838,10 @@ export function App() {
                   thumbValueText={(value) =>
                     result
                       ? "Forecast " +
-                        stamp(new Date(base + value * 3600000).toISOString())
+                        stamp(
+                          new Date(base + value * 3600000).toISOString(),
+                          resultZone,
+                        )
                       : "Compare routes first"
                   }
                   label={(value) => "+" + value + "h"}
@@ -813,7 +857,10 @@ export function App() {
                 <Clock3 size={15} /> +{hour}h<br />
                 <small>
                   {result
-                    ? stamp(new Date(base + hour * 3600000).toISOString())
+                    ? stamp(
+                        new Date(base + hour * 3600000).toISOString(),
+                        resultZone,
+                      )
                     : "No forecast yet"}
                 </small>
                 {result && hour !== 0 && (
@@ -839,20 +886,21 @@ export function App() {
               </div>
               {point && (
                 <Alert
-                  className="notice"
+                  className="notice motion-detail"
+                  key={`${active}:${point.mile}:${point.eta}`}
                   color="yellow"
                   icon={<MapPin size={17} />}
                   withCloseButton
                   closeButtonLabel="Close checkpoint detail"
                   onClose={() => setPoint(null)}
                 >
-                  Mile {point.mile.toFixed(1)} · {stamp(point.eta)} ·{" "}
-                  {point.reasons.join(", ")}{" "}
+                  Mile {point.mile.toFixed(1)} · {stamp(point.eta, resultZone)}{" "}
+                  · {point.reasons.join(", ")}{" "}
                 </Alert>
               )}
               <p className="table-help">
-                Select a mile to inspect why its weather risk was assigned.
-                Times are in your local timezone.
+                Select a mile to inspect why its weather risk was assigned. All
+                times use the compared origin timezone ({resultZone}).
               </p>
               <div
                 className="table-wrap"
@@ -882,7 +930,10 @@ export function App() {
                       <Table.Th>Risk</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
-                  <Table.Tbody>
+                  <Table.Tbody
+                    key={`${chosen.id}:${checkedAt?.getTime()}`}
+                    className="motion-checkpoints"
+                  >
                     {chosen.checkpoints.map((p) => (
                       <Table.Tr
                         key={p.mile}
@@ -902,7 +953,7 @@ export function App() {
                             {p.mile.toFixed(1)}
                           </Button>
                         </Table.Td>
-                        <Table.Td>{stamp(p.eta)}</Table.Td>
+                        <Table.Td>{stamp(p.eta, resultZone)}</Table.Td>
                         <Table.Td>{p.weather.wind_mph ?? "—"}</Table.Td>
                         <Table.Td>
                           {p.weather.rain_in?.toFixed(2) ?? "—"}

@@ -844,3 +844,111 @@ footer a {
     font-size: 27px;
   }
 }
+
+/* Dispatch motion: communicate completion and selection, never animate map
+   geometry or numeric risk values. No additional animation runtime. */
+:root {
+  --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --motion-fast: 160ms;
+  --motion-enter: 280ms;
+}
+@keyframes result-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes detail-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+.motion-result,
+.route-cards > .route-card {
+  animation: result-arrive var(--motion-enter) var(--motion-ease) both;
+}
+.route-cards > .route-card:nth-child(2) {
+  animation-delay: 45ms;
+}
+.route-cards > .route-card:nth-child(3) {
+  animation-delay: 90ms;
+}
+.route-card {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition:
+    outline-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
+}
+.route-card:focus-visible {
+  outline-color: var(--accent-dark);
+  outline-offset: 2px;
+}
+.map-tools [aria-pressed] {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+.motion-detail,
+.motion-checkpoints,
+.motion-loading {
+  animation: detail-arrive 180ms ease-out both;
+}
+.table-wrap tbody td {
+  transition: background-color var(--motion-fast) ease-out;
+}
+.comparison-progress {
+  height: 3px;
+  margin-bottom: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: transparent;
+}
+.comparison-progress[data-loading="true"] {
+  background: #dceefa;
+}
+.comparison-progress[data-loading="true"]::after {
+  content: "";
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: loading-sweep 950ms ease-in-out infinite;
+}
+/* Essential data remains immediately visible when reduced motion is set. */
+@media (prefers-reduced-motion: reduce) {
+  .motion-result,
+  .route-cards > .route-card,
+  .motion-detail,
+  .motion-checkpoints,
+  .motion-loading,
+  .comparison-progress[data-loading="true"]::after {
+    animation: none;
+  }
+  .comparison-progress[data-loading="true"]::after {
+    width: 100%;
+    opacity: 0.45;
+  }
+  .route-card,
+  .map-tools [aria-pressed],
+  .table-wrap tbody td {
+    transition: none;
+  }
+}

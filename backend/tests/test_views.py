@@ -10,7 +10,7 @@ from datetime import UTC
 
 from django.core.cache import cache
 from django.test import RequestFactory
-from spotter.views import compare, review_guard
+from spotter.views import compare, places, review_guard
 
 
 class DemoAccessTests(TestCase):
@@ -187,3 +187,33 @@ class DemoAccessTests(TestCase):
             )
             self.assertEqual(response.status_code, 503)
             self.assertNotIn("bad provider payload", response.content.decode())
+
+    def test_places_include_valid_timezones(self):
+        import json
+
+        city = {
+            "name": "Los Angeles",
+            "admin1": "California",
+            "country_code": "US",
+            "latitude": 34.05,
+            "longitude": -118.24,
+            "timezone": "America/Los_Angeles",
+        }
+        with (
+            patch.dict(os.environ, {"REVIEW_TOKEN": "", "VERCEL": ""}),
+            patch(
+                "spotter.views._get",
+                return_value={
+                    "results": [
+                        city,
+                        {**city, "timezone": "invalid/zone"},
+                        {**city, "timezone": None},
+                    ]
+                },
+            ),
+        ):
+            response = places(self.factory.get("/api/places", {"q": "Los Angeles"}))
+            self.assertEqual(response.status_code, 200)
+            matches = json.loads(response.content)["places"]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]["timezone"], "America/Los_Angeles")
