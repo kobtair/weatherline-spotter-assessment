@@ -1,0 +1,8 @@
+.venv/
+.git/
+.env*
+.vercel/
+frontend/node_modules/
+frontend/dist/
+frontend/qa-artifacts/
+**/__pycache__/

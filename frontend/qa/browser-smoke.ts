@@ -1,0 +1,160 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.QA_CHROMIUM,
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
+const page = await browser.newPage({
+  viewport: { width: 1440, height: 1000 },
+  deviceScaleFactor: 1,
+});
+const errors: string[] = [];
+page.on("pageerror", (e) => errors.push(e.message));
+const logs: string[] = [];
+page.on("console", (m) => {
+  if (m.type() === "error") logs.push(m.text());
+});
+await mkdir("qa-artifacts", { recursive: true });
+try {
+  const url = process.env.QA_URL || "http://127.0.0.1:5174/";
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Compare routes" }).waitFor();
+  const responsePromise = page.waitForResponse(
+    (r) => r.url().endsWith("/api/compare") && r.request().method() === "POST",
+    { timeout: 120000 },
+  );
+  const start = Date.now();
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  const resp = await responsePromise;
+  assert.equal(resp.status(), 200);
+  const live = await resp.json();
+  await page.locator(".route-card").first().waitFor({ timeout: 120000 });
+  console.log("LIVE REQUEST MS", Date.now() - start);
+  assert.equal(await page.locator(".route-card").count(), 3);
+  assert.equal(await page.locator(".recommended").count(), 1);
+  assert.equal(
+    await page.locator("tbody tr").count(),
+    live.routes[live.recommended_id].checkpoints.length,
+  );
+  assert.equal(
+    new Set(live.routes.map((r: any) => JSON.stringify(r.geometry))).size,
+    3,
+  );
+  for (const r of live.routes) {
+    assert.equal(r.summary.unknown_miles, 0);
+    assert.equal(r.checkpoints[0].mile, 0);
+    assert.equal(r.checkpoints.at(-1).mile, r.miles);
+    assert.ok(
+      Math.abs(
+        r.segments.reduce((s: number, x: any) => s + x.miles, 0) - r.miles,
+      ) < 0.001,
+    );
+    assert.ok(
+      Math.abs(
+        (Date.parse(r.checkpoints.at(-1).eta) -
+          Date.parse(r.checkpoints[0].eta)) /
+          1000 -
+          r.duration_seconds,
+      ) < 0.002,
+    );
+  }
+  console.log(
+    "LIVE THREE DISTINCT ROUTES / CHECKPOINTS / EXACT ENDPOINT ETA PASS",
+  );
+  await page
+    .locator('.map-shell[data-map-ready="true"]')
+    .waitFor({ timeout: 45000 });
+  await page.waitForTimeout(3000);
+  assert.equal(await page.locator(".maplibregl-canvas").count(), 1);
+  assert.equal(await page.locator(".map-error").count(), 0);
+  await page.screenshot({
+    path: "qa-artifacts/desktop-live.png",
+    fullPage: true,
+  });
+  await page.locator(".route-card").nth(1).click();
+  assert.equal(
+    await page.locator(".route-card.active .route-top strong").textContent(),
+    "Route B",
+  );
+  await page.getByRole("slider", { name: "Forecast hour" }).fill("48");
+  assert.match(await page.locator(".time-value").innerText(), /\+48h/);
+  await page.locator("tbody tr").first().click();
+  assert.equal(await page.locator(".checkpoint-overlay").count(), 1);
+  await page.getByRole("button", { name: "Close checkpoint" }).click();
+  assert.equal(await page.locator(".checkpoint-overlay").count(), 0);
+  console.log(
+    "MAP / ROUTE SELECTION / FORECAST SCRUBBER / CHECKPOINT DETAIL PASS",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(600);
+  await page.screenshot({
+    path: "qa-artifacts/mobile-live.png",
+    fullPage: true,
+  });
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+  );
+  console.log("MOBILE NO PAGE OVERFLOW PASS");
+  // Explicitly simulated provider failure: no change to the real source data.
+  await page.route("**/api/compare", (r) =>
+    r.fulfill({
+      status: 503,
+      json: { error: "Forecast unavailable. Try again shortly." },
+    }),
+  );
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page
+    .getByText("Forecast unavailable. Try again shortly.", { exact: false })
+    .waitFor();
+  console.log("SIMULATED PROVIDER FAILURE PASS");
+  await page.unroute("**/api/compare");
+  const blocked = structuredClone(live);
+  blocked.recommended_id = null;
+  blocked.routes = blocked.routes.slice(0, 2);
+  blocked.warning = "Routing service returned 2 distinct routes.";
+  for (const r of blocked.routes) {
+    r.summary.eligible = false;
+    r.summary.no_travel_miles = r.miles;
+    r.segments.forEach((s: any) => (s.risk = "NO_TRAVEL"));
+    r.checkpoints.forEach((p: any) => {
+      p.risk = "NO_TRAVEL";
+      p.reasons = ["Wind exceeds travel threshold"];
+      p.weather.wind_mph = 57;
+    });
+  }
+  await page.route("**/api/compare", (r) =>
+    r.fulfill({ status: 200, json: blocked }),
+  );
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page
+    .getByText("No fully evaluated, safe route is available.", { exact: false })
+    .waitFor();
+  assert.equal(await page.locator(".recommended").count(), 0);
+  assert.equal(await page.locator(".blocked-reason").count(), 2);
+  assert.equal(await page.locator(".route-card").count(), 2);
+  await page.getByText("Routing service returned 2 distinct routes.").waitFor();
+  console.log("SIMULATED ALL NO-TRAVEL / FEWER ALTERNATIVES PASS");
+  await page.unroute("**/api/compare");
+  await page.getByRole("textbox", { name: "Origin" }).fill("Boston");
+  await page
+    .getByRole("button", { name: /Boston, Massachusetts/ })
+    .waitFor({ timeout: 20000 });
+  await page.getByRole("button", { name: /Boston, Massachusetts/ }).click();
+  assert.match(
+    await page.getByRole("textbox", { name: "Origin" }).inputValue(),
+    /Boston, Massachusetts/,
+  );
+  console.log("LIVE CITY AUTOCOMPLETE PASS");
+  assert.deepEqual(errors, []);
+  console.log("PAGE ERRORS NONE");
+  console.log("EXPECTED CONSOLE LOGS", JSON.stringify(logs.slice(0, 6)));
+} finally {
+  await browser.close();
+}

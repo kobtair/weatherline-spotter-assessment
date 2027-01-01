@@ -1,0 +1,43 @@
+# Spotter | Weather-aware truck routing
+
+A truck-oriented route comparison tool for the Spotter AI engineering assessment.
+
+## Architecture
+
+Django owns routing-provider access, checkpoint ETAs, weather lookup, and risk scoring. React renders the route comparison and map. No API credentials belong in the frontend.
+
+## Assessment decisions
+- Valhalla truck routing, up to three distinct alternatives. No fabricated alternatives if the provider returns fewer.
+- Checkpoints are spaced in route miles, not straight-line distance. Maneuver durations are interpolated by decoded geometry distance. ETAs use driver's departure plus cumulative travel time (static routing durations, not traffic predictions).
+- Hourly forecasts use UTC and explicit mph/inch units. Rain and showers are combined; hourly precipitation and snowfall totals approximate the requested hourly rates.
+- Use the highest applicable wind/rain/snow classification. Shared range endpoints use the more conservative tier, except explicit upper bounds of 1 inch rain and 3 inches snow.
+- No Travel is a hard exclusion. Unknown weather is not treated as Low. Among fully evaluated viable routes, prioritize fewest severe miles, fewest high miles, lowest distance-weighted mean risk, then shortest duration.
+- Forecasts are guidance and not a substitute for carrier safety procedures, road closures or official weather alerts.
+## Local development (Windows or Linux)
+
+Prerequisites: Python 3.12+, Bun, a WebGL-capable browser.
+
+1. From the project root create and activate a Python virtual environment, then `python -m pip install -r requirements.txt`.
+2. In `backend`, run `python manage.py runserver 127.0.0.1:8001`.
+3. In a second terminal, go to `frontend`, run `bun install --frozen-lockfile`, then `bun run dev`.
+4. Open http://127.0.0.1:5174 and select Compare routes.
+
+Test: from `backend`, run `python -m unittest discover -v` and `python manage.py check`. From `frontend`, run `bun run typecheck` and `bun run build`. For end-to-end browser QA with both local services running: install Playwright Chromium (`bun x playwright install chromium`), then `bun qa/browser-smoke.ts`. Set `QA_CHROMIUM` only to reuse a compatible installed browser executable; `QA_URL` optionally points at a hosted preview. Screenshots stay in the ignored `frontend/qa-artifacts` folder.
+
+## QA record — 2027-01-01
+
+- Live Chicago–Indianapolis route comparison: 185.64, 205.43 and 211.23 miles; 29 checkpoint samples at 25-mile spacing, no missing forecast data. Three distinct route geometries confirmed. Final checkpoints match reported route miles and elapsed seconds. One measured comparison request completed in 2.739 seconds.
+- 13 Python unit/service tests passed, including wind/load boundary cases, precipitation thresholds, weighted scores, unknown data, all blocked, and checkpoint time interpolation.
+- TypeScript, Vite production build, Django system check passed. Headless Chromium verified map initialization, route switching, checkpoint detail, forecast scrubber, responsive mobile layout and real city lookup; simulated unavailable provider / all no-travel / fewer routes states correctly shown. Zero page errors.
+- During QA a MapLibre worker path failed; explicitly bundled it and verified the fix. Forecast risk categories now have independent heat layers so multiple safe points do not produce a red severe patch.
+- Local development verification only. Public provider usage terms and production host still require verification. Forecast data can change and public API availability is not guaranteed. No Travel is a conservative screening policy, not an official road closure determination.
+
+## Hosted evaluation
+
+Deploy the separate frontend and Django backend together with Vercel Services (the repository includes `vercel.json`). Use the Hobby account only for personal, non-commercial evaluation. Set a randomly generated `REVIEW_TOKEN` and `DJANGO_SECRET_KEY` as production environment variables. Reviewers receive a private link ending in `#review=<token>` (the fragment is not sent in HTTP requests; the browser retains it in session storage and sends it only to the same-origin API). Do not commit or post the actual token. Local development requires no review token. The hosted API rejects unauthenticated requests before accessing providers; a bounded per-instance rate limiter and short in-memory cache reduce repeated requests. This is not a globally distributed rate limiter, authentication system, or commercial production deployment.
+
+- [Valhalla public demo](https://valhalla.github.io/valhalla/start/introduction/): fair-use evaluation only, identified with X-Client-Id, no public promotion. A public end-user product should contact the project per their demo guidance or use a dedicated routing provider/instance.
+- [Open-Meteo](https://open-meteo.com/en/pricing): free non-commercial evaluation; forecasts may be unavailable. Data licensed CC BY 4.0, geocoding via GeoNames.
+- [OpenFreeMap](https://openfreemap.org/): basemap includes OpenStreetMap attribution.
+- There is no persistent user/location database. Upstream geographic input is necessary to fetch routes and forecasts. No route is a dispatch clearance; forecasts are estimates.
+- Long routes requiring more than 300 unique forecast locations are rejected in this bounded demo; widen checkpoint spacing.
