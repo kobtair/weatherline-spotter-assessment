@@ -68,7 +68,7 @@ try {
     "true",
   );
   await page.getByRole("button", { name: "Reset example" }).click();
-  await page.getByRole("textbox", { name: "Origin" }).fill("");
+  await page.getByRole("combobox", { name: "Origin" }).fill("");
   await page.getByRole("button", { name: "Compare routes" }).click();
   await page.getByText("Select an origin from the US city matches.").waitFor();
   await page.getByRole("button", { name: "Reset example" }).click();
@@ -78,7 +78,7 @@ try {
     ),
   );
   assert.match(
-    await page.getByRole("textbox", { name: "Origin" }).inputValue(),
+    await page.getByRole("combobox", { name: "Origin" }).inputValue(),
     /Chicago/,
   );
   await page.locator("#departure").fill("2020-01-01T00:00");
@@ -227,21 +227,41 @@ try {
   await page.getByText("Routing service returned 2 distinct routes.").waitFor();
   console.log("SIMULATED ALL NO-TRAVEL / FEWER ALTERNATIVES PASS");
   await page.unroute("**/api/compare");
-  await page.getByRole("textbox", { name: "Origin" }).fill("Boston");
+  await page.getByRole("combobox", { name: "Origin" }).fill("Boston");
   await page
-    .getByRole("button", { name: /Boston, Massachusetts/ })
+    .getByRole("option", { name: /Boston, Massachusetts/ })
     .waitFor({ timeout: 20000 });
-  await page.getByRole("button", { name: /Boston, Massachusetts/ }).click();
+  await page.getByRole("option", { name: /Boston, Massachusetts/ }).click();
   await page.waitForFunction(() =>
     (document.getElementById("origin") as HTMLInputElement).value.includes(
       "Boston",
     ),
   );
   assert.match(
-    await page.getByRole("textbox", { name: "Origin" }).inputValue(),
+    await page.getByRole("combobox", { name: "Origin" }).inputValue(),
     /Boston, Massachusetts/,
   );
-  console.log("LIVE CITY AUTOCOMPLETE PASS");
+  const city = page.getByRole("combobox", { name: "Origin" });
+  await city.fill("Boston");
+  await page
+    .getByRole("option", { name: /Boston, Massachusetts/ })
+    .waitFor({ timeout: 20000 });
+  await city.press("ArrowDown");
+  await city.press("Enter");
+  await page.waitForFunction(() =>
+    (document.getElementById("origin") as HTMLInputElement).value.includes(
+      "Boston,",
+    ),
+  );
+  assert.equal(await city.getAttribute("aria-expanded"), "false");
+  const sampling = page.getByRole("radio", { name: "25 mi" });
+  await sampling.focus();
+  await sampling.press("ArrowRight");
+  assert.equal(
+    await page.getByRole("radio", { name: "50 mi" }).isChecked(),
+    true,
+  );
+  console.log("CITY AUTOCOMPLETE / KEYBOARD NAVIGATION / SAMPLING RADIO PASS");
   assert.deepEqual(errors, []);
   console.log("PAGE ERRORS NONE");
   console.log("EXPECTED CONSOLE LOGS", JSON.stringify(logs.slice(0, 6)));

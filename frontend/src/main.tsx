@@ -1,5 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  MantineProvider,
+  createTheme,
+  Input,
+  TextInput,
+  Button,
+  SegmentedControl,
+  Combobox,
+  useCombobox,
+  Loader,
+  Badge,
+  Paper,
+  UnstyledButton,
+  CloseButton,
+  Table,
+} from "@mantine/core";
+import "@mantine/core/styles.css";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -125,7 +142,11 @@ function PlaceInput({
   const [suggestions, setSuggestions] = useState<Place[]>([]);
   const [status, setStatus] = useState("idle");
   const [focused, setFocused] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
+  const combobox = useCombobox({
+    opened: focused && suggestions.length > 0,
+    onOpenedChange: setFocused,
+    onDropdownClose: () => combobox.resetSelectedOption(),
+  });
   useEffect(() => {
     if (value) {
       setQuery(value.name);
@@ -183,83 +204,61 @@ function PlaceInput({
             ? "Choose a matching city below."
             : "Enter at least 2 characters and select a match.";
   return (
-    <div
-      className="place"
-      ref={container}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
-      }}
-    >
-      <label htmlFor={id}>{label}</label>
-      <div className="input-icon">
-        <MapPin size={16} aria-hidden="true" />
-        <input
-          id={id}
-          name={id}
-          autoComplete="off"
-          value={value?.name ?? query}
-          aria-label={label}
-          aria-describedby={id + "-help"}
-          aria-invalid={!!issue}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            onChange(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setFocused(false);
-            if (e.key === "ArrowDown" && suggestions.length) {
-              e.preventDefault();
-              setFocused(true);
-              requestAnimationFrame(() =>
-                container.current
-                  ?.querySelector<HTMLButtonElement>(".suggestions button")
-                  ?.focus(),
-              );
-            }
-            if (e.key === "Enter" && !value && suggestions.length === 1) {
-              e.preventDefault();
-              choose(suggestions[0]);
-            }
-          }}
-          placeholder="Search a US city…"
-        />
-        {status === "pending" && (
-          <span className="spinner" aria-hidden="true" />
-        )}
-      </div>
-      {focused && suggestions.length > 0 && (
-        <div
-          className="suggestions"
-          role="group"
-          aria-label={label + " matches"}
-        >
-          {suggestions.map((p) => (
-            <button
-              type="button"
-              key={p.name + p.lat}
-              onClick={() => choose(p)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  container.current?.querySelector("input")?.focus();
-                  setFocused(false);
-                }
-              }}
-            >
-              {p.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <small
-        id={id + "-help"}
-        aria-live="polite"
-        className={
-          "field-help " + (issue ? "field-error" : value ? "field-valid" : "")
-        }
+    <div className="place">
+      <Combobox
+        store={combobox}
+        withinPortal={false}
+        onOptionSubmit={(index) => {
+          const place = suggestions[Number(index)];
+          if (place) choose(place);
+          combobox.closeDropdown();
+        }}
       >
-        {issue || hint}
-      </small>
+        <Combobox.Target withExpandedAttribute>
+          <TextInput
+            label={label}
+            description={issue || hint}
+            descriptionProps={{ "aria-live": "polite" }}
+            inputWrapperOrder={["label", "input", "description", "error"]}
+            classNames={{
+              description:
+                "field-help " +
+                (issue ? "field-error" : value ? "field-valid" : ""),
+            }}
+            id={id}
+            name={id}
+            autoComplete="off"
+            value={value?.name ?? query}
+            aria-label={label}
+            aria-invalid={!!issue}
+            error={!!issue}
+            leftSection={<MapPin size={16} aria-hidden="true" />}
+            rightSection={
+              status === "pending" ? <Loader size={15} /> : undefined
+            }
+            rightSectionPointerEvents="none"
+            onChange={(e) => {
+              setQuery(e.currentTarget.value);
+              onChange(null);
+              setFocused(true);
+              combobox.resetSelectedOption();
+            }}
+            onFocus={() => setFocused(true)}
+            onClick={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder="Search a US city."
+          />
+        </Combobox.Target>
+        <Combobox.Dropdown>
+          <Combobox.Options mah={220} style={{ overflowY: "auto" }}>
+            {suggestions.map((p, i) => (
+              <Combobox.Option value={String(i)} key={p.name + p.lat}>
+                {p.name}
+              </Combobox.Option>
+            ))}
+          </Combobox.Options>
+        </Combobox.Dropdown>
+      </Combobox>
     </div>
   );
 }
@@ -501,10 +500,16 @@ function MapView({
 }
 function RiskBadge({ risk }: { risk: Risk }) {
   return (
-    <span className="risk-badge">
-      <i style={{ background: colors[risk] }} />
+    <Badge
+      className="risk-badge"
+      variant="light"
+      color="gray"
+      radius="sm"
+      size="sm"
+      leftSection={<i style={{ background: colors[risk] }} />}
+    >
       {labels[risk]}
-    </span>
+    </Badge>
   );
 }
 function App() {
@@ -695,9 +700,15 @@ function App() {
           </p>
           <div className="example-strip">
             <span>Try a sample trip</span>
-            <button type="button" onClick={resetExample} disabled={loading}>
+            <Button
+              variant="subtle"
+              size="compact-xs"
+              type="button"
+              onClick={resetExample}
+              disabled={loading}
+            >
               Reset example
-            </button>
+            </Button>
           </div>
           <form onSubmit={submit} noValidate aria-busy={loading}>
             <fieldset disabled={loading} className="form-fields">
@@ -720,39 +731,55 @@ function App() {
                 }}
                 issue={issues.destination}
               />
-              <label htmlFor="departure">
-                Departure <span className="muted">local time</span>
-              </label>
-              <input
+              <TextInput
                 id="departure"
+                label={
+                  <>
+                    {" "}
+                    Departure <span className="muted">local time</span>{" "}
+                  </>
+                }
+                description={
+                  issues.departure ||
+                  "Now to +48 hours · " +
+                    Intl.DateTimeFormat().resolvedOptions().timeZone
+                }
+                inputWrapperOrder={["label", "input", "description", "error"]}
+                classNames={{
+                  description:
+                    "field-help " + (issues.departure ? "field-error" : ""),
+                }}
                 name="departure"
                 type="datetime-local"
                 min={dateLocal(0)}
                 max={dateLocal(48 * 60)}
                 value={departure}
-                aria-describedby="departure-help"
                 aria-invalid={!!issues.departure}
+                error={!!issues.departure}
                 onChange={(e) => {
                   setDeparture(e.target.value);
                   setIssues((i) => ({ ...i, departure: "" }));
                 }}
                 required
               />
-              <small
-                id="departure-help"
-                className={
-                  "field-help " + (issues.departure ? "field-error" : "")
-                }
-              >
-                {issues.departure ||
-                  "Now to +48 hours · " +
-                    Intl.DateTimeFormat().resolvedOptions().timeZone}
-              </small>
-              <label htmlFor="weight">
-                Cargo weight <span className="muted">lb</span>
-              </label>
-              <input
+
+              <TextInput
                 id="weight"
+                label={
+                  <>
+                    {" "}
+                    Cargo weight <span className="muted">lb</span>{" "}
+                  </>
+                }
+                description={
+                  issues.weight ||
+                  "0–100,000 lb. Heavier loads can increase wind risk."
+                }
+                inputWrapperOrder={["label", "input", "description", "error"]}
+                classNames={{
+                  description:
+                    "field-help " + (issues.weight ? "field-error" : ""),
+                }}
                 name="weight"
                 type="number"
                 inputMode="decimal"
@@ -760,40 +787,30 @@ function App() {
                 max="100000"
                 step="any"
                 value={weight}
-                aria-describedby="weight-help"
                 aria-invalid={!!issues.weight}
+                error={!!issues.weight}
                 onChange={(e) => {
                   setWeight(e.target.value);
                   setIssues((i) => ({ ...i, weight: "" }));
                 }}
                 required
               />
-              <small
-                id="weight-help"
-                className={"field-help " + (issues.weight ? "field-error" : "")}
-              >
-                {issues.weight ||
-                  "0–100,000 lb. Heavier loads can increase wind risk."}
-              </small>
+
               <label id="spacing-label">Weather sampling interval</label>
-              <div
-                className="segmented"
-                role="group"
+              <SegmentedControl
+                fullWidth
+                size="xs"
+                name="sampling"
                 aria-labelledby="spacing-label"
                 aria-describedby="spacing-help"
-              >
-                {[10, 25, 50].map((n) => (
-                  <button
-                    className={interval === n ? "selected" : ""}
-                    aria-pressed={interval === n}
-                    type="button"
-                    key={n}
-                    onClick={() => setInterval(n)}
-                  >
-                    {n} mi
-                  </button>
-                ))}
-              </div>
+                value={String(interval)}
+                onChange={(value) => setInterval(Number(value))}
+                disabled={loading}
+                data={[10, 25, 50].map((n) => ({
+                  label: n + " mi",
+                  value: String(n),
+                }))}
+              />
               <small id="spacing-help" className="field-help">
                 {interval === 10
                   ? "Most detail. Long trips may need wider spacing."
@@ -802,18 +819,22 @@ function App() {
                     : "Fewer samples. Useful for longer trips."}
               </small>
             </fieldset>
-            <button className="primary" disabled={loading} type="submit">
-              {loading ? (
-                <>
-                  <span className="spinner" /> Calculating routes…
-                </>
-              ) : (
-                <>
-                  {stale ? "Recompare routes" : "Compare routes"}{" "}
-                  <ArrowRight size={18} aria-hidden="true" />
-                </>
-              )}
-            </button>
+            <Button
+              className="compare-action"
+              fullWidth
+              size="md"
+              loading={loading}
+              disabled={loading}
+              type="submit"
+              rightSection={<ArrowRight size={18} aria-hidden="true" />}
+              justify="space-between"
+            >
+              {loading
+                ? "Calculating routes."
+                : stale
+                  ? "Recompare routes"
+                  : "Compare routes"}
+            </Button>
           </form>
           {error && (
             <div className="notice error" role="alert">
@@ -930,7 +951,7 @@ function App() {
           {result ? (
             <div className="route-cards">
               {result.routes.map((r) => (
-                <button
+                <UnstyledButton
                   key={r.id}
                   aria-pressed={r.id === active}
                   onClick={() => {
@@ -945,9 +966,15 @@ function App() {
                   <div className="route-top">
                     <strong>Route {String.fromCharCode(65 + r.id)}</strong>
                     {result.recommended_id === r.id ? (
-                      <span className="recommended">
-                        <ShieldCheck size={14} /> Recommended
-                      </span>
+                      <Badge
+                        className="recommended"
+                        size="sm"
+                        variant="light"
+                        radius="sm"
+                        leftSection={<ShieldCheck size={13} />}
+                      >
+                        Recommended
+                      </Badge>
                     ) : !r.summary.eligible ? (
                       <span className="blocked">Excluded from ranking</span>
                     ) : (
@@ -1000,7 +1027,7 @@ function App() {
                       )}
                     </div>
                   )}
-                </button>
+                </UnstyledButton>
               ))}
             </div>
           ) : (
@@ -1015,7 +1042,7 @@ function App() {
               </div>
             </div>
           )}
-          <div className="map-card">
+          <Paper className="map-card" withBorder radius="md">
             <div className="map-instructions">
               <strong>
                 {result ? "Explore the map" : "Your routes will appear here"}
@@ -1039,12 +1066,11 @@ function App() {
             />
             {point && (
               <div className="checkpoint-overlay" role="status">
-                <button
+                <CloseButton
                   aria-label="Close checkpoint"
+                  size="sm"
                   onClick={() => setPoint(null)}
-                >
-                  ×
-                </button>
+                />
                 <strong>
                   Mile {point.mile.toFixed(1)} · {stamp(point.eta)}
                 </strong>
@@ -1074,7 +1100,7 @@ function App() {
             </div>
             {loading && (
               <div className="map-loading" role="status">
-                <span className="spinner" /> Matching routes to hourly weather…
+                <Loader size="xs" /> Matching routes to hourly weather…
               </div>
             )}
             <div className="timeline">
@@ -1126,7 +1152,7 @@ function App() {
                 )}
               </div>
             </div>
-          </div>
+          </Paper>
           {chosen && (
             <>
               <div className="section-title">
@@ -1152,7 +1178,12 @@ function App() {
                 role="region"
                 aria-label="Scrollable checkpoint table"
               >
-                <table>
+                <Table
+                  withRowBorders
+                  highlightOnHover
+                  verticalSpacing="xs"
+                  horizontalSpacing="sm"
+                >
                   <thead>
                     <tr>
                       <th>Mile</th>
@@ -1197,7 +1228,7 @@ function App() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </>
           )}
@@ -1214,4 +1245,34 @@ function App() {
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const theme = createTheme({
+  fontFamily: '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif',
+  headings: {
+    fontFamily: '"IBM Plex Sans", "Segoe UI", system-ui, sans-serif',
+  },
+  defaultRadius: "sm",
+  primaryColor: "dispatch",
+  primaryShade: 7,
+  colors: {
+    dispatch: [
+      "#edf3ff",
+      "#dce7fc",
+      "#c3d5fa",
+      "#a0baf6",
+      "#80a0ed",
+      "#587edc",
+      "#3766d1",
+      "#2458c5",
+      "#19459f",
+      "#153a84",
+    ],
+  },
+  components: {
+    Input: Input.extend({ defaultProps: { size: "sm", radius: "sm" } }),
+  },
+});
+createRoot(document.getElementById("root")!).render(
+  <MantineProvider theme={theme} forceColorScheme="light">
+    <App />
+  </MantineProvider>,
+);
