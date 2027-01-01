@@ -8,6 +8,8 @@ import {
   Button,
   SegmentedControl,
   Combobox,
+  Group,
+  Text,
   useCombobox,
   Loader,
   Badge,
@@ -37,6 +39,8 @@ import {
   CloudRain,
   Snowflake,
   MapPin,
+  Search,
+  Check,
   ArrowRight,
   ShieldCheck,
   Clock3,
@@ -118,6 +122,17 @@ const colors: Record<Risk, string> = {
 const routeColors = ["#2458c5", "#52667e", "#856a9f"];
 const chicago = { name: "Chicago, Illinois, US", lat: 41.8781, lon: -87.6298 };
 const indy = { name: "Indianapolis, Indiana, US", lat: 39.7684, lon: -86.1581 };
+// Common regional starting points, verified against the same US geocoding service.
+const suggestedCities: Place[] = [
+  chicago,
+  indy,
+  { name: "Columbus, Ohio, US", lat: 39.96118, lon: -82.99879 },
+  { name: "Detroit, Michigan, US", lat: 42.33143, lon: -83.04575 },
+  { name: "St Louis, Missouri, US", lat: 38.62727, lon: -90.19789 },
+  { name: "Louisville, Kentucky, US", lat: 38.25424, lon: -85.75941 },
+];
+const samePlace = (a: Place, b: Place) =>
+  a.name === b.name || (a.lat === b.lat && a.lon === b.lon);
 const duration = (seconds: number) => {
   const minutes = Math.round(seconds / 60);
   return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
@@ -192,18 +207,23 @@ function PlaceInput({
       controller.abort();
     };
   }, [query]);
+  const browsing = query.trim().length < 2;
+  const quick = [
+    ...(value ? [value] : []),
+    ...suggestedCities.filter((p) => !value || !samePlace(p, value)),
+  ].slice(0, 5);
+  const options = browsing ? quick : status === "ready" ? suggestions : [];
   const hint = value ? "Location selected" : "Select a matching US city.";
   return (
     <div className="place">
       <Combobox
         store={combobox}
         withinPortal
+        radius="md"
+        shadow="md"
         onOptionSubmit={(index) => {
-          if (index === "clear") onChange(null);
-          else {
-            const choice = suggestions[Number(index)];
-            if (choice) onChange(choice);
-          }
+          const choice = options[Number(index)];
+          if (choice) onChange(choice);
           combobox.closeDropdown();
         }}
       >
@@ -238,35 +258,86 @@ function PlaceInput({
           <Combobox.Search
             value={query}
             aria-label={"Search " + label.toLowerCase() + " cities"}
-            placeholder="Search US cities..."
+            placeholder="Search any US city"
+            leftSection={<Search size={15} aria-hidden="true" />}
             onChange={(e) => {
               setQuery(e.currentTarget.value);
+              setSuggestions([]);
+              setStatus(
+                e.currentTarget.value.trim().length >= 2 ? "pending" : "idle",
+              );
               combobox.resetSelectedOption();
             }}
           />
-          <Combobox.Options mah={220} style={{ overflowY: "auto" }}>
-            {status === "pending" ? (
+          <Combobox.Options mah={260} style={{ overflowY: "auto" }}>
+            {browsing ? (
+              <Combobox.Group label="Suggested cities">
+                {options.map((p, i) => (
+                  <Combobox.Option
+                    value={String(i)}
+                    key={p.name}
+                    aria-label={p.name}
+                    active={!!value && samePlace(p, value)}
+                  >
+                    <Group gap="xs" wrap="nowrap" justify="space-between">
+                      <Group gap={8} wrap="nowrap">
+                        <MapPin size={15} color="var(--mantine-color-dimmed)" />
+                        <Text size="sm">{p.name.replace(", US", "")}</Text>
+                      </Group>
+                      {value && samePlace(p, value) && (
+                        <Check
+                          size={16}
+                          color="var(--mantine-primary-color-filled)"
+                        />
+                      )}
+                    </Group>
+                  </Combobox.Option>
+                ))}
+              </Combobox.Group>
+            ) : status === "pending" ? (
               <Combobox.Empty>
-                <Loader size={15} /> Searching US cities...
+                <Group justify="center" gap="xs">
+                  <Loader size={14} />
+                  Searching cities...
+                </Group>
               </Combobox.Empty>
             ) : status === "error" ? (
               <Combobox.Empty>Search unavailable. Try again.</Combobox.Empty>
             ) : status === "empty" ? (
               <Combobox.Empty>No matching US cities.</Combobox.Empty>
-            ) : query.trim().length < 2 ? (
-              <Combobox.Empty>Type at least 2 characters.</Combobox.Empty>
-            ) : null}
-            {query.trim().length < 2 && value && (
-              <Combobox.Option value="clear">
-                Clear selected city
-              </Combobox.Option>
+            ) : (
+              <Combobox.Group label="Search results">
+                {options.map((p, i) => (
+                  <Combobox.Option
+                    value={String(i)}
+                    key={p.name + p.lat}
+                    aria-label={p.name}
+                  >
+                    <Group gap={8} wrap="nowrap">
+                      <MapPin size={15} color="var(--mantine-color-dimmed)" />
+                      <Text size="sm">{p.name.replace(", US", "")}</Text>
+                    </Group>
+                  </Combobox.Option>
+                ))}
+              </Combobox.Group>
             )}
-            {suggestions.map((p, i) => (
-              <Combobox.Option value={String(i)} key={p.name + p.lat}>
-                {p.name}
-              </Combobox.Option>
-            ))}
           </Combobox.Options>
+          {value && browsing && (
+            <Combobox.Footer>
+              <Button
+                variant="subtle"
+                size="compact-xs"
+                fullWidth
+                color="gray"
+                onClick={() => {
+                  onChange(null);
+                  combobox.closeDropdown();
+                }}
+              >
+                Clear selected city
+              </Button>
+            </Combobox.Footer>
+          )}
         </Combobox.Dropdown>
       </Combobox>
     </div>
@@ -637,12 +708,7 @@ function App() {
     if (!origin) next.origin = "Select an origin from the US city matches.";
     if (!destination)
       next.destination = "Select a destination from the US city matches.";
-    if (
-      origin &&
-      destination &&
-      origin.lat === destination.lat &&
-      origin.lon === destination.lon
-    )
+    if (origin && destination && samePlace(origin, destination))
       next.destination = "Choose a different city from the origin.";
     const when = Date.parse(departure);
     if (

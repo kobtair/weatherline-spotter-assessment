@@ -69,7 +69,22 @@ try {
   );
   await page.getByRole("button", { name: "Reset example" }).click();
   await page.locator("#origin").click();
-  await page.getByRole("option", { name: "Clear selected city" }).click();
+  await page
+    .getByRole("option", { name: "Chicago, Illinois, US", exact: true })
+    .waitFor();
+  await page
+    .getByRole("option", { name: "Columbus, Ohio, US", exact: true })
+    .waitFor();
+  await page.screenshot({ path: "qa-artifacts/city-default.png" });
+  await page
+    .getByRole("option", { name: "Indianapolis, Indiana, US", exact: true })
+    .click();
+  assert.match(await page.locator("#origin").innerText(), /Indianapolis/);
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page.getByText("Choose a different city from the origin.").waitFor();
+  await page.getByRole("button", { name: "Reset example" }).click();
+  await page.locator("#origin").click();
+  await page.getByRole("button", { name: "Clear selected city" }).click();
   await page.getByRole("button", { name: "Compare routes" }).click();
   await page.getByText("Select an origin from the US city matches.").waitFor();
   await page.getByRole("button", { name: "Reset example" }).click();
@@ -283,6 +298,22 @@ try {
       .evaluate((el) => el.scrollHeight > el.clientHeight + 1),
     false,
   );
+  await page.locator("#origin").click();
+  await page
+    .getByRole("option", { name: "Chicago, Illinois, US", exact: true })
+    .waitFor();
+  const menu = page.getByRole("option", {
+    name: "Chicago, Illinois, US",
+    exact: true,
+  });
+  const mobileBounds = await menu.boundingBox();
+  assert.ok(
+    mobileBounds &&
+      mobileBounds.x >= 0 &&
+      mobileBounds.x + mobileBounds.width <= 390,
+  );
+  await page.screenshot({ path: "qa-artifacts/city-mobile.png" });
+  await page.keyboard.press("Escape");
   console.log("MOBILE NO PAGE OVERFLOW OR NESTED PLANNER SCROLL PASS");
   // Explicitly simulated provider failure: no change to the real source data.
   await page.route("**/api/compare", (r) =>
