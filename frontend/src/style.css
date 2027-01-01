@@ -459,11 +459,23 @@ form {
   height: 100vh;
   width: 100vw;
 }
-.map-fit {
+.map-tools {
   position: absolute;
   top: 10px;
   left: 10px;
   z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 56px);
+}
+.map-tools [aria-pressed] {
+  min-width: 44px;
+  min-height: 40px;
+  padding-inline: 10px;
+}
+.map-fit {
   box-shadow: 0 1px 5px #10365438;
 }
 .map-error,

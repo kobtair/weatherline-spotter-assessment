@@ -359,6 +359,40 @@ function fitRoutes(map: maplibregl.Map, routes: Trip[]) {
   });
 }
 
+function routeDistance(
+  map: maplibregl.Map,
+  route: Trip,
+  point: maplibregl.Point,
+) {
+  let closest = Infinity;
+  let previous = map.project(route.geometry[0]);
+  for (const coordinate of route.geometry.slice(1)) {
+    const current = map.project(coordinate);
+    const dx = current.x - previous.x,
+      dy = current.y - previous.y;
+    const length = dx * dx + dy * dy;
+    const fraction = length
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            ((point.x - previous.x) * dx + (point.y - previous.y) * dy) /
+              length,
+          ),
+        )
+      : 0;
+    closest = Math.min(
+      closest,
+      Math.hypot(
+        point.x - previous.x - fraction * dx,
+        point.y - previous.y - fraction * dy,
+      ),
+    );
+    previous = current;
+  }
+  return closest;
+}
+
 function MapView({
   routes,
   active,
@@ -379,8 +413,8 @@ function MapView({
     mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false),
     [mapError, setMapError] = useState(false);
-  const callbacks = useRef({ onSelect, onCheckpoint, routes });
-  callbacks.current = { onSelect, onCheckpoint, routes };
+  const callbacks = useRef({ onSelect, onCheckpoint, routes, active });
+  callbacks.current = { onSelect, onCheckpoint, routes, active };
   useEffect(() => {
     if (!node.current) return;
     const map = new maplibregl.Map({
@@ -476,7 +510,7 @@ function MapView({
         source: "routes",
         paint: {
           "line-color": "#fff",
-          "line-width": ["case", ["get", "active"], 9, 6],
+          "line-width": ["case", ["get", "active"], 11, 8],
           "line-opacity": 0.9,
         },
         layout: { "line-join": "round", "line-cap": "round" },
@@ -487,7 +521,7 @@ function MapView({
         source: "routes",
         paint: {
           "line-color": ["get", "color"],
-          "line-width": ["case", ["get", "active"], 6, 3.5],
+          "line-width": ["case", ["get", "active"], 7, 5],
           "line-opacity": ["case", ["get", "active"], 1, 0.75],
         },
         layout: { "line-join": "round", "line-cap": "round" },
@@ -503,29 +537,53 @@ function MapView({
           "circle-stroke-width": 1.8,
         },
       });
-      map.on("click", "route-lines", (e) => {
-        const id = e.features?.[0]?.properties.id;
-        if (typeof id === "number") callbacks.current.onSelect(id);
-      });
-      map.on("click", "checkpoint-dots", (e) => {
-        const prop = e.features?.[0]?.properties;
+      // One click handler avoids a route line and overlapping checkpoint competing.
+      const lineHits = (point: maplibregl.Point) => {
+        const radius = 12;
+        return map.queryRenderedFeatures(
+          [
+            [point.x - radius, point.y - radius],
+            [point.x + radius, point.y + radius],
+          ],
+          { layers: ["route-lines"] },
+        );
+      };
+      map.on("click", (e) => {
+        const { routes, active, onSelect, onCheckpoint } = callbacks.current;
+        const prop = map
+          .queryRenderedFeatures(e.point, { layers: ["checkpoint-dots"] })
+          .find((feature) => feature.properties?.id === active)?.properties;
         if (prop) {
-          const p = callbacks.current.routes.find((r) => r.id === prop.id)
-            ?.checkpoints[prop.index];
-          if (p) {
-            callbacks.current.onSelect(prop.id);
-            callbacks.current.onCheckpoint(p);
+          const checkpoint = routes.find((r) => r.id === prop.id)?.checkpoints[
+            prop.index
+          ];
+          if (checkpoint) {
+            onCheckpoint(checkpoint);
+            return;
           }
         }
-      });
-      for (const layer of ["route-lines", "checkpoint-dots"]) {
-        map.on(
-          "mouseenter",
-          layer,
-          () => (map.getCanvas().style.cursor = "pointer"),
+        const candidates = new Set(
+          lineHits(e.point).map((feature) => feature.properties?.id),
         );
-        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
-      }
+        const ranked = routes
+          .filter((r) => candidates.has(r.id))
+          .map((r) => ({ id: r.id, distance: routeDistance(map, r, e.point) }))
+          .filter((r) => r.distance <= 15)
+          .sort(
+            (a, b) =>
+              a.distance - b.distance ||
+              Number(b.id === active) - Number(a.id === active),
+          );
+        if (ranked.length) onSelect(ranked[0].id);
+      });
+      map.on("mousemove", (e) => {
+        map.getCanvas().style.cursor =
+          lineHits(e.point).length ||
+          map.queryRenderedFeatures(e.point, { layers: ["checkpoint-dots"] })
+            .length
+            ? "pointer"
+            : "";
+      });
       setReady(true);
       setMapError(false);
     });
@@ -561,18 +619,20 @@ function MapView({
     });
     (map.getSource("points") as GeoJSONSource).setData({
       type: "FeatureCollection",
-      features: ordered.flatMap((r) =>
-        r.checkpoints.map((p, index) => ({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
-          properties: {
-            id: r.id,
-            index,
-            active: r.id === active,
-            color: colors[p.risk],
-          },
-        })),
-      ),
+      features: ordered
+        .filter((r) => r.id === active)
+        .flatMap((r) =>
+          r.checkpoints.map((p, index) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [p.longitude, p.latitude] },
+            properties: {
+              id: r.id,
+              index,
+              active: r.id === active,
+              color: colors[p.risk],
+            },
+          })),
+        ),
     });
     const target = base + hour * 3600000;
     (map.getSource("forecast") as GeoJSONSource).setData({
@@ -602,16 +662,39 @@ function MapView({
     <div className="map-shell" ref={shell} data-map-ready={ready}>
       <div className="map" ref={node} />
       {ready && routes.length > 0 && (
-        <Button
-          className="map-fit"
-          size="compact-sm"
-          variant="white"
-          color="dark"
-          leftSection={<Focus size={15} />}
-          onClick={() => mapRef.current && fitRoutes(mapRef.current, routes)}
-        >
-          Fit routes
-        </Button>
+        <div className="map-tools">
+          {routes.length > 1 && (
+            <Paper withBorder radius="sm" p={4} shadow="sm">
+              <Group gap={4} wrap="nowrap" aria-label="Map route selector">
+                {routes.map((route) => (
+                  <Button
+                    key={route.id}
+                    size="sm"
+                    variant={route.id === active ? "filled" : "subtle"}
+                    color={routeColors[route.id]}
+                    aria-label={
+                      "Select map route " + String.fromCharCode(65 + route.id)
+                    }
+                    aria-pressed={route.id === active}
+                    onClick={() => onSelect(route.id)}
+                  >
+                    {String.fromCharCode(65 + route.id)}
+                  </Button>
+                ))}
+              </Group>
+            </Paper>
+          )}
+          <Button
+            className="map-fit"
+            size="sm"
+            variant="white"
+            color="dark"
+            leftSection={<Focus size={15} />}
+            onClick={() => mapRef.current && fitRoutes(mapRef.current, routes)}
+          >
+            Fit routes
+          </Button>
+        </div>
       )}
       {mapError && !ready && (
         <div className="map-error">
@@ -1243,7 +1326,7 @@ function App() {
               </strong>
               <span>
                 {result
-                  ? "Select a route or checkpoint to inspect arrival weather. Scroll or pinch to zoom, drag to pan, or expand the map."
+                  ? "Click a route or use A, B, C on the map to switch routes, even where paths overlap. Checkpoints show the selected route. Scroll or pinch to zoom and drag to pan."
                   : "Compare routes to load forecasts and checkpoints. Scroll or pinch to zoom; drag to pan."}
               </span>
             </div>

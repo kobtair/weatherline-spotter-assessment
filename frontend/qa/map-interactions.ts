@@ -49,7 +49,16 @@ try {
   await desktop
     .locator(shell + '[data-map-ready="true"]')
     .waitFor({ timeout: 45000 });
+  const comparison = desktop.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/compare") &&
+      response.request().method() === "POST",
+    { timeout: 120000 },
+  );
   await desktop.getByRole("button", { name: "Compare routes" }).click();
+  const response = await comparison;
+  assert.equal(response.status(), 200);
+  const live = await response.json();
   await desktop
     .getByRole("button", { name: "Fit routes" })
     .waitFor({ timeout: 120000 });
@@ -58,6 +67,86 @@ try {
   const fitZoom = await zoom(desktop);
   const fitCenter = await center(desktop);
   const pageY = await desktop.evaluate(() => window.scrollY);
+  const selectMapRoute = (letter: string) =>
+    desktop.getByRole("button", { name: "Select map route " + letter });
+  await selectMapRoute("B").click();
+  assert.equal(await selectMapRoute("B").getAttribute("aria-pressed"), "true");
+  assert.equal(
+    await desktop.locator(".route-card.active .route-top strong").textContent(),
+    "Route B",
+  );
+  await selectMapRoute("C").focus();
+  await desktop.keyboard.press("Enter");
+  assert.equal(await selectMapRoute("C").getAttribute("aria-pressed"), "true");
+  await selectMapRoute("A").click();
+  await desktop.waitForTimeout(500);
+  // Compute screen-space locations from the current unrotated Mercator camera.
+  // Choose a genuinely separated segment of an inactive route and click 8px off it.
+  const rect = await desktop.locator(canvas).boundingBox();
+  assert.ok(rect && fitCenter);
+  const [cx, cy] = JSON.parse(fitCenter);
+  const world = 512 * 2 ** fitZoom;
+  const mercatorY = (lat: number) =>
+    (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+  const project = ([lon, lat]: number[]) => ({
+    x: rect.width / 2 + ((lon - cx) / 360) * world,
+    y: rect.height / 2 + (mercatorY(lat) - mercatorY(cy)) * world,
+  });
+  const lines = live.routes.map((r: any) => r.geometry.map(project));
+  const distance = (
+    p: { x: number; y: number },
+    line: { x: number; y: number }[],
+  ) => {
+    let best = Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1],
+        b = line[i],
+        dx = b.x - a.x,
+        dy = b.y - a.y;
+      const t = Math.max(
+        0,
+        Math.min(
+          1,
+          ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1),
+        ),
+      );
+      best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+    }
+    return best;
+  };
+  let hit: { x: number; y: number; id: number } | undefined;
+  for (const id of [1, 2]) {
+    for (const q of lines[id]) {
+      if (
+        q.x < 30 ||
+        q.x > rect.width - 40 ||
+        q.y < 100 ||
+        q.y > rect.height - 25
+      )
+        continue;
+      const shifted = { x: q.x + 8, y: q.y };
+      if (
+        distance(shifted, lines[id]) < 12 &&
+        lines.every(
+          (l: any, i: number) => i === id || distance(shifted, l) > 24,
+        )
+      ) {
+        hit = { ...shifted, id };
+        break;
+      }
+    }
+    if (hit) break;
+  }
+  assert.ok(hit, "Expected a separated alternative segment");
+  await desktop.mouse.click(rect.x + hit.x, rect.y + hit.y);
+  await desktop.waitForFunction(
+    (id) =>
+      document.querySelector(".route-card.active .route-top strong")
+        ?.textContent ===
+      "Route " + String.fromCharCode(65 + id),
+    hit.id,
+  );
+  console.log("IN-MAP ROUTE SWITCH / KEYBOARD / EXPANDED LINE TARGET PASS");
 
   await desktop.mouse.move(p.x, p.y);
   await desktop.mouse.wheel(0, -480);
