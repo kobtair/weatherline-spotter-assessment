@@ -41,3 +41,18 @@ class DemoAccessTests(TestCase):
             response=compare(request)
             self.assertEqual(response.status_code,400)
             self.assertIn("25 or 50",json.loads(response.content)["error"])
+
+    def test_provider_distance_limit_gives_actionable_error(self):
+        import io, json
+        from datetime import datetime, timezone, timedelta
+        from urllib.error import HTTPError
+        payload={"origin":[41.8781,-87.6298],"destination":[61.2181,-149.9003],"departure":(datetime.now(timezone.utc)+timedelta(minutes=15)).isoformat(),"weight":32000,"interval":25}
+        response_body={"error_code":154,"error":"Path distance exceeds the max distance limit: 1500000 meters","status_code":400}
+        provider_error=HTTPError("https://valhalla1.openstreetmap.de/route",400,"Bad Request",None,io.BytesIO(json.dumps(response_body).encode()))
+        with patch.dict(os.environ,{"REVIEW_TOKEN":"","VERCEL":""}),patch("routing.providers._get",side_effect=provider_error),patch("routing.service.forecasts") as forecasts:
+            response=compare(self.factory.post("/api/compare",data=json.dumps(payload),content_type="application/json"))
+            self.assertEqual(response.status_code,400)
+            message=json.loads(response.content)["error"]
+            self.assertIn("932 mi",message)
+            self.assertIn("shorter legs",message)
+            forecasts.assert_not_called()

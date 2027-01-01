@@ -40,7 +40,7 @@ Deploy the separate frontend and Django backend together with Vercel Services (t
 - [Open-Meteo](https://open-meteo.com/en/pricing): free non-commercial evaluation; forecasts may be unavailable. Data licensed CC BY 4.0, geocoding via GeoNames.
 - [OpenFreeMap](https://openfreemap.org/): basemap includes OpenStreetMap attribution.
 - There is no persistent user/location database. Upstream geographic input is necessary to fetch routes and forecasts. No route is a dispatch clearance; forecasts are estimates.
-- Long routes requiring more than 300 unique forecast locations are rejected in this bounded demo; widen checkpoint spacing.
+- Public Valhalla routing has a distance limit of 1,500 km (about 932 mi), observed with Chicago–Anchorage. The app explains provider distance rejections and suggests comparing shorter legs. Long routes requiring more than 300 unique forecast locations are rejected in this bounded demo; widen checkpoint spacing.
 
 ## First-use UX refinement
 

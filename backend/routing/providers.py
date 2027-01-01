@@ -1,11 +1,13 @@
 """Minimal, replaceable provider adapters with explicit units and timeout."""
 import json
 import os
+import re
 import time
 from functools import lru_cache
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from routing.geometry import decode_polyline
 from routing.risk import Weather
 
@@ -22,9 +24,25 @@ def _cached_get(base, pairs, bucket):
         return json.load(result)
 
 
+class RouteDistanceError(ValueError):
+    """The routing provider rejected the trip distance."""
+
+
 def truck_routes(origin, destination):
     payload={"locations":[{"lat":origin[0],"lon":origin[1]},{"lat":destination[0],"lon":destination[1]}], "costing":"truck", "alternates":2,"units":"miles","shape_format":"polyline6"}
-    result=_get(os.getenv("VALHALLA_URL","https://valhalla1.openstreetmap.de/route"), {"json":json.dumps(payload,separators=(",",":"))})
+    try:
+        result=_get(os.getenv("VALHALLA_URL","https://valhalla1.openstreetmap.de/route"), {"json":json.dumps(payload,separators=(",",":"))})
+    except HTTPError as ex:
+        if ex.code == 400:
+            try:
+                details=json.loads(ex.read(4096))
+            except (ValueError, OSError):
+                details={}
+            if isinstance(details,dict) and details.get("error_code")==154:
+                distance=re.search(r"(\d+)\s*meters",str(details.get("error","")))
+                limit=f" (about {int(distance.group(1))/1609.344:,.0f} mi)" if distance else ""
+                raise RouteDistanceError(f"This trip exceeds the routing provider's distance limit{limit}. Choose closer cities or compare shorter legs separately.") from ex
+        raise
     seen=set()
     routes=[]
     for trip in [result["trip"], *(alt["trip"] for alt in result.get("alternates",[]))]:

@@ -5,7 +5,7 @@ import math
 from datetime import datetime, timezone, timedelta
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
-from routing.providers import _get
+from routing.providers import _get, RouteDistanceError
 from routing.service import compare_routes, SampleLimitError
 from urllib.error import URLError
 import logging
@@ -84,7 +84,7 @@ def compare(request):
         return JsonResponse({"error":str(ex)},status=400)
     try:
         return JsonResponse(compare_routes(origin,destination,departure,weight,interval))
-    except SampleLimitError as ex:
+    except (SampleLimitError, RouteDistanceError) as ex:
         return JsonResponse({"error":str(ex)},status=400)
     except (OSError,ValueError,KeyError) as ex:
         log.warning("Route provider failed: %s",type(ex).__name__)

@@ -800,8 +800,7 @@ function App() {
             <div className="eyebrow">1. Plan your trip</div>
             <h2>Compare truck routes</h2>
             <p className="sub">
-              Compare up to 3 truck routes between US cities using arrival-time
-              weather.
+              Up to 3 US routes, arrival-time weather. Demo limit: ~932 mi.
             </p>
             <Paper className="example-strip" withBorder>
               <span>Try a sample trip</span>
@@ -981,7 +980,9 @@ function App() {
                 <Accordion.Panel>
                   <List size="xs" spacing="xs">
                     <List.Item>
-                      US cities only. Choose a city from search.
+                      US cities only. Choose a city from search. The public
+                      routing provider limits distance to about 932 mi; compare
+                      longer journeys in shorter legs.
                     </List.Item>
                     <List.Item>
                       Depart within 48 hours; later arrival forecasts may be
