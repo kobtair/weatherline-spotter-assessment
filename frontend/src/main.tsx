@@ -102,6 +102,7 @@ type Comparison = {
   routes: Trip[];
   recommended_id: number | null;
   warning: string | null;
+  provider?: string;
 };
 const labels: Record<Risk, string> = {
   LOW: "Low",
@@ -800,7 +801,7 @@ function App() {
             <div className="eyebrow">1. Plan your trip</div>
             <h2>Compare truck routes</h2>
             <p className="sub">
-              Up to 3 US routes, arrival-time weather. Demo limit: ~932 mi.
+              Up to 3 US routes with arrival-time weather.
             </p>
             <Paper className="example-strip" withBorder>
               <span>Try a sample trip</span>
@@ -980,13 +981,12 @@ function App() {
                 <Accordion.Panel>
                   <List size="xs" spacing="xs">
                     <List.Item>
-                      US cities only. Choose a city from search. The public
-                      routing provider limits distance to about 932 mi; compare
-                      longer journeys in shorter legs.
+                      US cities only. Choose a city from search. Long-haul routes
+                      are supported up to the routing provider’s distance limit.
                     </List.Item>
                     <List.Item>
-                      Depart within 48 hours; later arrival forecasts may be
-                      missing.
+                      Depart within 48 hours. Arrival weather uses up to seven
+                      forecast days; unavailable forecasts are marked unknown.
                     </List.Item>
                     <List.Item>
                       Up to three distinct routes, depending on the provider.
@@ -1404,7 +1404,7 @@ function App() {
             </>
           )}
           <footer>
-            Routing: Valhalla / OpenStreetMap · Forecast:{" "}
+            Routing: {result?.provider === "Valhalla public demo" ? "Valhalla public demo" : <Anchor size="xs" href="https://stadiamaps.com/attribution/" rel="noreferrer" target="_blank">Stadia Maps</Anchor>} / OpenStreetMap · Forecast:{" "}
             <Anchor
               size="xs"
               href="https://open-meteo.com/"
@@ -1413,8 +1413,7 @@ function App() {
             >
               Open-Meteo
             </Anchor>{" "}
-            (CC BY 4.0) · GeoNames · ETAs are estimates based on typical
-            truck-route travel times.
+            (CC BY 4.0) · GeoNames · ETAs are estimated driving times, excluding rest stops.
           </footer>
         </section>
       </div>

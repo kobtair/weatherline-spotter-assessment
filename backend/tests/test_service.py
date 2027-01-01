@@ -11,7 +11,7 @@ class ServiceTests(TestCase):
         self.routes=[{"shape":[(0,0),(0,1)], "maneuvers":[{"begin_shape_index":0,"end_shape_index":1,"time":3600}], "miles":50,"seconds":3600},
                      {"shape":[(0,0),(1,0)], "maneuvers":[{"begin_shape_index":0,"end_shape_index":1,"time":7200}], "miles":50,"seconds":7200}]
     def run_comparison(self, weather):
-        def sample(points):
+        def sample(points, days=4):
             result=[]
             for lat,lon in points:
                 w=weather(lat,lon)
@@ -40,3 +40,18 @@ class ServiceTests(TestCase):
         t=self.departure+timedelta(minutes=30)
         self.assertEqual(at_hour({self.departure:Weather(15,0,0)},t).wind_mph,15)
         self.assertIsNone(at_hour({},t).wind_mph)
+
+    def test_long_haul_extends_forecasts_and_keeps_timeline_bounded(self):
+        now=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
+        departure=now+timedelta(hours=47)
+        route={"shape":[(0,0),(0,1)],"maneuvers":[{"begin_shape_index":0,"end_shape_index":1,"time":60*3600}],"miles":3500,"seconds":60*3600}
+        def sample(points,days=4):
+            self.assertGreaterEqual(days,5)
+            midnight=now.replace(hour=0)
+            return [{midnight+timedelta(hours=i):Weather(0,0,0) for i in range(days*24)} for _ in points]
+        with patch("routing.service.truck_routes",return_value=[route]),patch("routing.service.forecasts",side_effect=sample):
+            result=compare_routes((0,0),(0,1),departure,32000,25)
+        trip=result["routes"][0]
+        self.assertEqual(trip["summary"]["unknown_miles"],0)
+        self.assertEqual(trip["checkpoints"][-1]["eta"],(departure+timedelta(hours=60)).isoformat())
+        self.assertEqual(len(trip["checkpoints"][0]["forecast"]),49)

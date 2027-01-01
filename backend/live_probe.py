@@ -1,3 +1,7 @@
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE","spotter.settings")
+import django
+django.setup()
 from datetime import datetime, timezone
 from routing.service import compare_routes
 

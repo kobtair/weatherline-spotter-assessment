@@ -24,6 +24,20 @@ def _cached_get(base, pairs, bucket):
         return json.load(result)
 
 
+@lru_cache(maxsize=64)
+def _stadia_route(payload, key, bucket):
+    # Keep the credential in an authorization header, not in a URL or browser.
+    request=Request("https://api.stadiamaps.com/route/v1", data=payload.encode(), headers={
+        "Content-Type":"application/json", "Authorization":"Stadia-Auth "+key,
+        "User-Agent":"WeatherlineAssessment/1.0"})
+    with urlopen(request, timeout=35) as result:
+        return json.load(result)
+
+
+def route_provider():
+    return "Stadia Maps" if os.getenv("STADIA_API_KEY") else "Valhalla public demo"
+
+
 class RouteDistanceError(ValueError):
     """The routing provider rejected the trip distance."""
 
@@ -31,7 +45,14 @@ class RouteDistanceError(ValueError):
 def truck_routes(origin, destination):
     payload={"locations":[{"lat":origin[0],"lon":origin[1]},{"lat":destination[0],"lon":destination[1]}], "costing":"truck", "alternates":2,"units":"miles","shape_format":"polyline6"}
     try:
-        result=_get(os.getenv("VALHALLA_URL","https://valhalla1.openstreetmap.de/route"), {"json":json.dumps(payload,separators=(",",":"))})
+        serialized=json.dumps(payload,separators=(",",":"))
+        key=os.getenv("STADIA_API_KEY")
+        if key:
+            result=_stadia_route(serialized,key,int(time.time())//900)
+        elif os.getenv("VERCEL"):
+            raise ValueError("Hosted routing credentials missing")
+        else:
+            result=_get(os.getenv("VALHALLA_URL","https://valhalla1.openstreetmap.de/route"), {"json":serialized})
     except HTTPError as ex:
         if ex.code == 400:
             try:

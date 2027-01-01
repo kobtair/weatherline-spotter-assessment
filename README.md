@@ -7,8 +7,8 @@ A truck-oriented route comparison tool for the Spotter AI engineering assessment
 Django owns routing-provider access, checkpoint ETAs, weather lookup, and risk scoring. React renders the route comparison and map. No API credentials belong in the frontend.
 
 ## Assessment decisions
-- Valhalla truck routing, up to three distinct alternatives. No fabricated alternatives if the provider returns fewer.
-- Checkpoints are spaced in route miles, not straight-line distance. Maneuver durations are interpolated by decoded geometry distance. ETAs use driver's departure plus cumulative travel time (static routing durations, not traffic predictions).
+- Stadia Maps (Valhalla) truck routing, up to three distinct routes. No fabricated alternatives if the provider returns fewer.
+- Checkpoints are spaced in route miles, not straight-line distance. Maneuver durations are interpolated by decoded geometry distance. ETAs use departure plus cumulative driving time (static routing durations, not traffic predictions or mandatory rest stops).
 - Hourly forecasts use UTC and explicit mph/inch units. Rain and showers are combined; hourly precipitation and snowfall totals approximate the requested hourly rates.
 - Use the highest applicable wind/rain/snow classification. Shared range endpoints use the more conservative tier, except explicit upper bounds of 1 inch rain and 3 inches snow.
 - No Travel is a hard exclusion. Unknown weather is not treated as Low. Among fully evaluated viable routes, prioritize fewest severe miles, fewest high miles, lowest distance-weighted mean risk, then shortest duration.
@@ -18,7 +18,7 @@ Django owns routing-provider access, checkpoint ETAs, weather lookup, and risk s
 Prerequisites: Python 3.12+, Bun, a WebGL-capable browser.
 
 1. From the project root create and activate a Python virtual environment, then `python -m pip install -r requirements.txt`.
-2. In `backend`, run `python manage.py runserver 127.0.0.1:8001`.
+2. For long-haul routing add `STADIA_API_KEY=<your key>` to the ignored `backend/.env` file or set it in your environment. In `backend`, run `python manage.py runserver 127.0.0.1:8001`. Without a key local development uses the public Valhalla demo with stricter limits.
 3. In a second terminal, go to `frontend`, run `bun install --frozen-lockfile`, then `bun run dev`.
 4. Open http://127.0.0.1:5174 and select Compare routes.
 
@@ -34,13 +34,13 @@ Test: from `backend`, run `python -m unittest discover -v` and `python manage.py
 
 ## Hosted evaluation
 
-Deploy the separate frontend and Django backend together with Vercel Services (the repository includes `vercel.json`). Use the Hobby account only for personal, non-commercial evaluation. Set a randomly generated `REVIEW_TOKEN` and `DJANGO_SECRET_KEY` as production environment variables. Reviewers receive a private link ending in `#review=<token>` (the fragment is not sent in HTTP requests; the browser retains it in session storage and sends it only to the same-origin API). Do not commit or post the actual token. Local development requires no review token. The hosted API rejects unauthenticated requests before accessing providers; a bounded per-instance rate limiter and short in-memory cache reduce repeated requests. This is not a globally distributed rate limiter, authentication system, or commercial production deployment.
+Deploy the separate frontend and Django backend together with Vercel Services (the repository includes `vercel.json`). Use the Hobby account only for personal, non-commercial evaluation. Set a randomly generated `REVIEW_TOKEN` and `DJANGO_SECRET_KEY` as production environment variables, plus `STADIA_API_KEY` as a server-only secret. Reviewers receive a private link ending in `#review=<token>` (the fragment is not sent in HTTP requests; the browser retains it in session storage and sends it only to the same-origin API). Do not commit or post the actual token. Local development requires no review token. The hosted API rejects unauthenticated requests before accessing providers; a bounded per-instance rate limiter and short in-memory cache reduce repeated requests. This is not a globally distributed rate limiter, authentication system, or commercial production deployment.
 
-- [Valhalla public demo](https://valhalla.github.io/valhalla/start/introduction/): fair-use evaluation only, identified with X-Client-Id, no public promotion. A public end-user product should contact the project per their demo guidance or use a dedicated routing provider/instance.
+- [Stadia Maps](https://stadiamaps.com/pricing): standard truck routing, non-commercial evaluation, 200,000 shared monthly credits (20 per route request); the hosted API does not fall back to a public demo if its key is missing. [Valhalla public demo](https://valhalla.github.io/valhalla/start/introduction/): fair-use evaluation only, identified with X-Client-Id, no public promotion. A public end-user product should contact the project per their demo guidance or use a dedicated routing provider/instance.
 - [Open-Meteo](https://open-meteo.com/en/pricing): free non-commercial evaluation; forecasts may be unavailable. Data licensed CC BY 4.0, geocoding via GeoNames.
 - [OpenFreeMap](https://openfreemap.org/): basemap includes OpenStreetMap attribution.
 - There is no persistent user/location database. Upstream geographic input is necessary to fetch routes and forecasts. No route is a dispatch clearance; forecasts are estimates.
-- Public Valhalla routing has a distance limit of 1,500 km (about 932 mi), observed with Chicago–Anchorage. The app explains provider distance rejections and suggests comparing shorter legs. Long routes requiring more than 300 unique forecast locations are rejected in this bounded demo; widen checkpoint spacing.
+- Stadia Maps standard truck routing supports endpoints up to 5,000 km apart in a straight line; distance limits remain provider-enforced. Chicago–Anchorage returned 3,577 road miles; New York–Los Angeles returned 2,846. The provider may return fewer than three alternatives. Forecasts expand to cover estimated arrival times (maximum seven days), while the interactive map timeline remains 48 hours. Long routes requiring more than 300 unique forecast locations are rejected in this bounded demo; widen checkpoint spacing.
 
 ## First-use UX refinement
 
