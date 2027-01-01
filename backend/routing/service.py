@@ -5,6 +5,10 @@ from routing.providers import truck_routes, forecasts, at_hour
 from routing.risk import classify, Segment, summarize, recommend
 
 
+class SampleLimitError(ValueError):
+    """The demo cannot fetch this many distinct forecast locations."""
+
+
 def compare_routes(origin, destination, departure, load_lb, interval):
     routes=truck_routes(origin,destination)
     output=[]
@@ -14,7 +18,7 @@ def compare_routes(origin, destination, departure, load_lb, interval):
         return round(p.latitude,5), round(p.longitude,5)
     unique=list(dict.fromkeys(key(p) for checkpoints in checkpoints_by_route for p in checkpoints))
     if len(unique)>300:
-        raise ValueError("Too many checkpoints for the evaluation demo. Choose a wider interval.")
+        raise SampleLimitError("This trip exceeds the 300-location forecast limit. Choose 25 or 50 mi spacing, or a shorter trip.")
     forecast_by_point=dict(zip(unique,forecasts(unique),strict=True))
     for idx, (route, checkpoints) in enumerate(zip(routes,checkpoints_by_route,strict=True)):
         series=[forecast_by_point[key(p)] for p in checkpoints]

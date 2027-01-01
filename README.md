@@ -41,3 +41,7 @@ Deploy the separate frontend and Django backend together with Vercel Services (t
 - [OpenFreeMap](https://openfreemap.org/): basemap includes OpenStreetMap attribution.
 - There is no persistent user/location database. Upstream geographic input is necessary to fetch routes and forecasts. No route is a dispatch clearance; forecasts are estimates.
 - Long routes requiring more than 300 unique forecast locations are rejected in this bounded demo; widen checkpoint spacing.
+
+## First-use UX refinement
+
+User feedback identified unclear interaction affordances and permitted input ranges. The trip form now gives inline constraints, city-selection and search feedback, and a one-click example reset. Route results are prioritized ahead of the map; a linked input snapshot distinguishes stale results from newly edited values. Forecast controls are unavailable until there is data; route and checkpoint controls have visible selection states and keyboard access. The app returns a specific recovery suggestion for trips over the forecast sample limit. Browser tests verify invalid city, weight and date, stale-result recovery, keyboard checkpoint selection and the existing live-route and mobile workflows.

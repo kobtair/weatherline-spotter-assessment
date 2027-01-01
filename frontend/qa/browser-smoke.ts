@@ -22,6 +22,35 @@ try {
   const url = process.env.QA_URL || "http://127.0.0.1:5174/";
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Compare routes" }).waitFor();
+  assert.equal(
+    await page.getByRole("slider", { name: "Forecast hour" }).isDisabled(),
+    true,
+  );
+  await page.getByLabel("Cargo weight").fill("-1");
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page.getByText("Enter a load from 0 to 100,000 lb.").waitFor();
+  assert.equal(
+    await page.getByLabel("Cargo weight").getAttribute("aria-invalid"),
+    "true",
+  );
+  await page.getByRole("button", { name: "Reset example" }).click();
+  await page.getByRole("textbox", { name: "Origin" }).fill("");
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page.getByText("Select an origin from the US city matches.").waitFor();
+  await page.getByRole("button", { name: "Reset example" }).click();
+  assert.match(
+    await page.getByRole("textbox", { name: "Origin" }).inputValue(),
+    /Chicago/,
+  );
+  await page.locator("#departure").fill("2020-01-01T00:00");
+  await page.getByRole("button", { name: "Compare routes" }).click();
+  await page
+    .getByText("Choose a departure from now through the next 48 hours.")
+    .waitFor();
+  await page.getByRole("button", { name: "Reset example" }).click();
+  console.log(
+    "INITIAL STATE / WEIGHT / UNSELECTED CITY / DATE CONSTRAINTS PASS",
+  );
   const responsePromise = page.waitForResponse(
     (r) => r.url().endsWith("/api/compare") && r.request().method() === "POST",
     { timeout: 120000 },
@@ -74,6 +103,16 @@ try {
     path: "qa-artifacts/desktop-live.png",
     fullPage: true,
   });
+  await page.getByLabel("Cargo weight").fill("41000");
+  await page.getByText("Inputs changed · previous results").waitFor();
+  await page.getByRole("button", { name: "Recompare routes" }).waitFor();
+  await page.getByLabel("Cargo weight").fill("32000");
+  await page.getByText("Compared trip", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("slider", { name: "Forecast hour" }).isEnabled(),
+    true,
+  );
+  console.log("STALE-RESULT WARNING AND RECOVERY PASS");
   await page.locator(".route-card").nth(1).click();
   assert.equal(
     await page.locator(".route-card.active .route-top strong").textContent(),
@@ -81,7 +120,8 @@ try {
   );
   await page.getByRole("slider", { name: "Forecast hour" }).fill("48");
   assert.match(await page.locator(".time-value").innerText(), /\+48h/);
-  await page.locator("tbody tr").first().click();
+  await page.getByRole("button", { name: "Inspect mile 0.0" }).focus();
+  await page.keyboard.press("Enter");
   assert.equal(await page.locator(".checkpoint-overlay").count(), 1);
   await page.getByRole("button", { name: "Close checkpoint" }).click();
   assert.equal(await page.locator(".checkpoint-overlay").count(), 0);

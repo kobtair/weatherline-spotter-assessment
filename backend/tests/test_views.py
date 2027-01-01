@@ -30,3 +30,14 @@ class DemoAccessTests(TestCase):
             for _ in range(8):
                 self.assertIsNone(review_guard(request,"compare"))
             self.assertEqual(review_guard(request,"compare").status_code,429)
+
+    def test_sample_limit_explains_how_to_recover(self):
+        import json
+        from datetime import datetime, timezone, timedelta
+        from routing.service import SampleLimitError
+        payload={"origin":[41,-87],"destination":[39,-86],"departure":(datetime.now(timezone.utc)+timedelta(minutes=15)).isoformat(),"weight":32000,"interval":10}
+        with patch.dict(os.environ,{"REVIEW_TOKEN":"","VERCEL":""}),patch("spotter.views.compare_routes",side_effect=SampleLimitError("Choose 25 or 50 mi spacing.")):
+            request=self.factory.post("/api/compare",data=json.dumps(payload),content_type="application/json")
+            response=compare(request)
+            self.assertEqual(response.status_code,400)
+            self.assertIn("25 or 50",json.loads(response.content)["error"])

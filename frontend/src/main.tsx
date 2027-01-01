@@ -87,10 +87,12 @@ const colors: Record<Risk, string> = {
 const routeColors = ["#126e80", "#567fa8", "#8b7b58"];
 const chicago = { name: "Chicago, Illinois, US", lat: 41.8781, lon: -87.6298 };
 const indy = { name: "Indianapolis, Indiana, US", lat: 39.7684, lon: -86.1581 };
-const duration = (seconds: number) =>
-  Math.floor(seconds / 3600) + "h " + Math.round((seconds % 3600) / 60) + "m";
-const dateLocal = () => {
-  const d = new Date(Date.now() + 15 * 60000);
+const duration = (seconds: number) => {
+  const minutes = Math.round(seconds / 60);
+  return Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
+};
+const dateLocal = (offset = 15) => {
+  const d = new Date(Date.now() + offset * 60000);
   return new Date(+d - d.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16);
@@ -107,32 +109,51 @@ function PlaceInput({
   label,
   value,
   onChange,
+  issue,
 }: {
   label: string;
   value: Place | null;
   onChange: (v: Place | null) => void;
+  issue?: string;
 }) {
+  const id = label.toLowerCase();
   const [query, setQuery] = useState(value?.name || "");
   const [suggestions, setSuggestions] = useState<Place[]>([]);
-  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState("idle");
+  const [focused, setFocused] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (value?.name === query || query.length < 2) {
+    if (value) {
+      setQuery(value.name);
       setSuggestions([]);
+      setStatus("idle");
+      return;
+    }
+    if (query.trim().length < 2) {
+      setSuggestions([]);
+      setStatus("idle");
       return;
     }
     const controller = new AbortController();
+    setSuggestions([]);
+    setStatus("pending");
     const timer = setTimeout(async () => {
-      setPending(true);
       try {
-        const r = await fetch("/api/places?q=" + encodeURIComponent(query), {
-          signal: controller.signal,
-          headers: reviewHeaders(),
-        });
+        const r = await fetch(
+          "/api/places?q=" + encodeURIComponent(query.trim()),
+          {
+            signal: controller.signal,
+            headers: reviewHeaders(),
+          },
+        );
+        if (!r.ok) throw Error("Search unavailable");
         const j = await r.json();
-        setSuggestions(j.places || []);
+        if (!controller.signal.aborted) {
+          setSuggestions(j.places || []);
+          setStatus(j.places?.length ? "ready" : "empty");
+        }
       } catch {
-      } finally {
-        if (!controller.signal.aborted) setPending(false);
+        if (!controller.signal.aborted) setStatus("error");
       }
     }, 350);
     return () => {
@@ -140,32 +161,85 @@ function PlaceInput({
       controller.abort();
     };
   }, [query, value]);
+  function choose(p: Place) {
+    setQuery(p.name);
+    onChange(p);
+    setSuggestions([]);
+    setFocused(false);
+  }
+  const hint = value
+    ? "Location selected"
+    : status === "empty"
+      ? "No US city found. Try a nearby city or check spelling."
+      : status === "error"
+        ? "Search unavailable. Edit the city to retry."
+        : status === "pending"
+          ? "Searching US cities…"
+          : suggestions.length
+            ? "Choose a matching city below."
+            : "Enter at least 2 characters and select a match.";
   return (
-    <div className="place">
-      <label>{label}</label>
+    <div
+      className="place"
+      ref={container}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+      }}
+    >
+      <label htmlFor={id}>{label}</label>
       <div className="input-icon">
-        <MapPin size={16} />
+        <MapPin size={16} aria-hidden="true" />
         <input
-          aria-label={label}
+          id={id}
+          name={id}
+          autoComplete="off"
           value={query}
+          aria-label={label}
+          aria-describedby={id + "-help"}
+          aria-invalid={!!issue}
           onChange={(e) => {
             setQuery(e.target.value);
             onChange(null);
           }}
-          placeholder="Search US city"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setFocused(false);
+            if (e.key === "ArrowDown" && suggestions.length) {
+              e.preventDefault();
+              setFocused(true);
+              requestAnimationFrame(() =>
+                container.current
+                  ?.querySelector<HTMLButtonElement>(".suggestions button")
+                  ?.focus(),
+              );
+            }
+            if (e.key === "Enter" && !value && suggestions.length === 1) {
+              e.preventDefault();
+              choose(suggestions[0]);
+            }
+          }}
+          placeholder="Search a US city…"
         />
-        {pending && <span className="spinner" />}
+        {status === "pending" && (
+          <span className="spinner" aria-hidden="true" />
+        )}
       </div>
-      {suggestions.length > 0 && (
-        <div className="suggestions">
+      {focused && suggestions.length > 0 && (
+        <div
+          className="suggestions"
+          role="group"
+          aria-label={label + " matches"}
+        >
           {suggestions.map((p) => (
             <button
               type="button"
               key={p.name + p.lat}
-              onClick={() => {
-                setQuery(p.name);
-                onChange(p);
-                setSuggestions([]);
+              onClick={() => choose(p)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  container.current?.querySelector("input")?.focus();
+                  setFocused(false);
+                }
               }}
             >
               {p.name}
@@ -173,6 +247,15 @@ function PlaceInput({
           ))}
         </div>
       )}
+      <small
+        id={id + "-help"}
+        aria-live="polite"
+        className={
+          "field-help " + (issue ? "field-error" : value ? "field-valid" : "")
+        }
+      >
+        {issue || hint}
+      </small>
     </div>
   );
 }
@@ -205,6 +288,7 @@ function MapView({
       style: "https://tiles.openfreemap.org/styles/positron",
       center: [-87.2, 40.8],
       zoom: 6,
+      scrollZoom: false,
     });
     mapRef.current = map;
     map.addControl(
@@ -337,7 +421,9 @@ function MapView({
     mapRef.current.fitBounds(bounds, {
       padding: 65,
       maxZoom: 10,
-      duration: 750,
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 750,
     });
   }, [ready, routes]);
   useEffect(() => {
@@ -411,7 +497,7 @@ function MapView({
 }
 function RiskBadge({ risk }: { risk: Risk }) {
   return (
-    <span className="risk-badge" style={{ color: colors[risk] }}>
+    <span className="risk-badge">
       <i style={{ background: colors[risk] }} />
       {labels[risk]}
     </span>
@@ -424,6 +510,15 @@ function App() {
     [weight, setWeight] = useState("32000"),
     [interval, setInterval] = useState(25);
   const [result, setResult] = useState<Comparison | null>(null),
+    [compared, setCompared] = useState<{
+      key: string;
+      origin: string;
+      destination: string;
+      departure: string;
+      weight: string;
+      interval: number;
+    } | null>(null),
+    [issues, setIssues] = useState<Record<string, string>>({}),
     [active, setActive] = useState(0),
     [hour, setHour] = useState(0),
     [loading, setLoading] = useState(false),
@@ -432,12 +527,107 @@ function App() {
     [base, setBase] = useState(Math.floor(Date.now() / 3600000) * 3600000);
   const chosen = result?.routes.find((r) => r.id === active);
   const best = result?.routes.find((r) => r.id === result.recommended_id);
+  const tripKey = JSON.stringify([
+    origin,
+    destination,
+    departure,
+    weight,
+    interval,
+  ]);
+  const stale = !!compared && tripKey !== compared.key;
+  const reason =
+    best && result
+      ? (() => {
+          const others = result.routes.filter(
+            (r) => r.id !== best.id && r.summary.eligible,
+          );
+          if (!others.length)
+            return "Only route without No Travel or unknown segments.";
+          if (
+            others.every(
+              (r) => r.summary.severe_miles > best.summary.severe_miles,
+            )
+          )
+            return "Fewer severe-weather miles than every eligible alternative.";
+          const tiedSevere = others.filter(
+            (r) => r.summary.severe_miles === best.summary.severe_miles,
+          );
+          if (
+            tiedSevere.length &&
+            tiedSevere.every(
+              (r) => r.summary.high_miles > best.summary.high_miles,
+            )
+          )
+            return "Among routes tied on severe miles, this has fewer high-risk miles.";
+          const tiedHigh = tiedSevere.filter(
+            (r) => r.summary.high_miles === best.summary.high_miles,
+          );
+          if (
+            tiedHigh.length &&
+            tiedHigh.every(
+              (r) =>
+                (r.summary.average_risk ?? Infinity) >
+                (best.summary.average_risk ?? Infinity),
+            )
+          )
+            return "Lowest average risk among routes tied on severe and high miles.";
+          return "Shortest travel time among routes tied on the safety criteria.";
+        })()
+      : "";
+
+  const resultsRef = useRef<HTMLHeadingElement>(null);
+  function resetExample() {
+    setOrigin({ ...chicago });
+    setDestination({ ...indy });
+    setDeparture(dateLocal());
+    setWeight("32000");
+    setInterval(25);
+    setIssues({});
+    setError("");
+  }
+  function validate() {
+    const next: Record<string, string> = {};
+    if (!origin) next.origin = "Select an origin from the US city matches.";
+    if (!destination)
+      next.destination = "Select a destination from the US city matches.";
+    if (
+      origin &&
+      destination &&
+      origin.lat === destination.lat &&
+      origin.lon === destination.lon
+    )
+      next.destination = "Choose a different city from the origin.";
+    const when = Date.parse(departure);
+    if (
+      !Number.isFinite(when) ||
+      when < Date.now() - 60000 ||
+      when > Date.now() + 48 * 3600000
+    )
+      next.departure = "Choose a departure from now through the next 48 hours.";
+    if (
+      !weight.trim() ||
+      !Number.isFinite(Number(weight)) ||
+      Number(weight) < 0 ||
+      Number(weight) > 100000
+    )
+      next.weight = "Enter a load from 0 to 100,000 lb.";
+    setIssues(next);
+    const first = Object.keys(next)[0];
+    if (first) document.getElementById(first)?.focus();
+    return !first;
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!origin || !destination) {
-      setError("Select both cities from the search results.");
-      return;
-    }
+    setError("");
+    if (!validate() || !origin || !destination || loading) return;
+    const snapshot = {
+      key: tripKey,
+      origin: origin.name,
+      destination: destination.name,
+      departure,
+      weight,
+      interval,
+    };
     setError("");
     setLoading(true);
     setPoint(null);
@@ -456,6 +646,14 @@ function App() {
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Route planning failed");
       setResult(data);
+      setCompared(snapshot);
+      if (window.matchMedia("(max-width: 680px)").matches)
+        requestAnimationFrame(() =>
+          resultsRef.current?.scrollIntoView({
+            behavior: "instant",
+            block: "start",
+          }),
+        );
       setActive(data.recommended_id ?? data.routes[0]?.id ?? 0);
       setBase(Math.floor(Date.now() / 3600000) * 3600000);
       setHour(0);
@@ -487,51 +685,121 @@ function App() {
       </header>
       <div className="workspace">
         <aside>
-          <div className="eyebrow">01 / TRIP CONFIGURATION</div>
-          <h2>Plan the safe way.</h2>
+          <div className="eyebrow">STEP 1 · PLAN YOUR TRIP</div>
+          <h2>Compare truck routes</h2>
           <p className="sub">
-            Compare routes with weather at the time your truck reaches each
-            checkpoint.
+            Choose two US cities, a departure time and cargo weight. Compare
+            weather at each truck arrival time. Up to 3 routes.
           </p>
-          <form onSubmit={submit}>
-            <PlaceInput label="Origin" value={origin} onChange={setOrigin} />
-            <div className="connector" />
-            <PlaceInput
-              label="Destination"
-              value={destination}
-              onChange={setDestination}
-            />
-            <label>Departure (your local time)</label>
-            <input
-              type="datetime-local"
-              value={departure}
-              onChange={(e) => setDeparture(e.target.value)}
-              required
-            />
-            <label>
-              Load weight <span className="muted">lb</span>
-            </label>
-            <input
-              type="number"
-              min="0"
-              max="100000"
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
-              required
-            />
-            <label>Checkpoint spacing</label>
-            <div className="segmented">
-              {[10, 25, 50].map((n) => (
-                <button
-                  className={interval === n ? "selected" : ""}
-                  type="button"
-                  key={n}
-                  onClick={() => setInterval(n)}
-                >
-                  {n} mi
-                </button>
-              ))}
-            </div>
+          <div className="example-strip">
+            <span>Try the Chicago → Indianapolis example</span>
+            <button type="button" onClick={resetExample} disabled={loading}>
+              Reset example
+            </button>
+          </div>
+          <form onSubmit={submit} noValidate aria-busy={loading}>
+            <fieldset disabled={loading} className="form-fields">
+              <PlaceInput
+                label="Origin"
+                value={origin}
+                onChange={(v) => {
+                  setOrigin(v);
+                  setIssues((i) => ({ ...i, origin: "" }));
+                }}
+                issue={issues.origin}
+              />
+              <div className="connector" />
+              <PlaceInput
+                label="Destination"
+                value={destination}
+                onChange={(v) => {
+                  setDestination(v);
+                  setIssues((i) => ({ ...i, destination: "" }));
+                }}
+                issue={issues.destination}
+              />
+              <label htmlFor="departure">
+                Departure <span className="muted">local time</span>
+              </label>
+              <input
+                id="departure"
+                name="departure"
+                type="datetime-local"
+                min={dateLocal(0)}
+                max={dateLocal(48 * 60)}
+                value={departure}
+                aria-describedby="departure-help"
+                aria-invalid={!!issues.departure}
+                onChange={(e) => {
+                  setDeparture(e.target.value);
+                  setIssues((i) => ({ ...i, departure: "" }));
+                }}
+                required
+              />
+              <small
+                id="departure-help"
+                className={
+                  "field-help " + (issues.departure ? "field-error" : "")
+                }
+              >
+                {issues.departure ||
+                  "Now to +48 hours · " +
+                    Intl.DateTimeFormat().resolvedOptions().timeZone}
+              </small>
+              <label htmlFor="weight">
+                Cargo weight <span className="muted">lb</span>
+              </label>
+              <input
+                id="weight"
+                name="weight"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max="100000"
+                step="any"
+                value={weight}
+                aria-describedby="weight-help"
+                aria-invalid={!!issues.weight}
+                onChange={(e) => {
+                  setWeight(e.target.value);
+                  setIssues((i) => ({ ...i, weight: "" }));
+                }}
+                required
+              />
+              <small
+                id="weight-help"
+                className={"field-help " + (issues.weight ? "field-error" : "")}
+              >
+                {issues.weight ||
+                  "0–100,000 lb. Heavier loads can increase wind risk."}
+              </small>
+              <label id="spacing-label">Weather sampling interval</label>
+              <div
+                className="segmented"
+                role="group"
+                aria-labelledby="spacing-label"
+                aria-describedby="spacing-help"
+              >
+                {[10, 25, 50].map((n) => (
+                  <button
+                    className={interval === n ? "selected" : ""}
+                    aria-pressed={interval === n}
+                    type="button"
+                    key={n}
+                    onClick={() => setInterval(n)}
+                  >
+                    {n} mi
+                  </button>
+                ))}
+              </div>
+              <small id="spacing-help" className="field-help">
+                {interval === 10
+                  ? "Most detail. Long trips may need wider spacing."
+                  : interval === 25
+                    ? "Balanced detail. Recommended for most trips."
+                    : "Fewer samples. Useful for longer trips."}
+              </small>
+            </fieldset>
             <button className="primary" disabled={loading} type="submit">
               {loading ? (
                 <>
@@ -539,13 +807,14 @@ function App() {
                 </>
               ) : (
                 <>
-                  Compare routes <ArrowRight size={18} />
+                  {stale ? "Recompare routes" : "Compare routes"}{" "}
+                  <ArrowRight size={18} aria-hidden="true" />
                 </>
               )}
             </button>
           </form>
           {error && (
-            <div className="notice error">
+            <div className="notice error" role="alert">
               <AlertTriangle size={16} />
               {error}
               {result && " Showing last successful comparison."}
@@ -561,6 +830,24 @@ function App() {
               </p>
             </div>
           </div>
+          <details className="limits">
+            <summary>What can I compare?</summary>
+            <ul>
+              <li>US cities only. Choose a city from search.</li>
+              <li>
+                Depart within 48 hours; later arrival forecasts may be missing.
+              </li>
+              <li>Up to three distinct routes, depending on the provider.</li>
+              <li>
+                Long trips at 10 mi may exceed the 300-sample limit. Use 25 or
+                50 mi.
+              </li>
+              <li>
+                No Travel and missing weather exclude a recommendation. Severe
+                risk still needs judgment.
+              </li>
+            </ul>
+          </details>
           <div className="aside-footer">
             Weather forecasts are advisory. Verify road conditions and carrier
             requirements before departure.
@@ -569,97 +856,45 @@ function App() {
         <section className="content">
           <div className="title-row">
             <div>
-              <div className="eyebrow">02 / ROUTE OVERVIEW</div>
-              <h2>See the road ahead.</h2>
+              <div className="eyebrow">STEP 2 · REVIEW YOUR ROUTES</div>
+              <h2 ref={resultsRef} id="results">
+                Route overview
+              </h2>
             </div>
             <div className="tag">
               <Compass size={16} /> Arrival-based risk
             </div>
           </div>
-          <div className="map-card">
-            <MapView
-              routes={result?.routes || []}
-              active={active}
-              hour={hour}
-              base={base}
-              onSelect={(id) => {
-                setActive(id);
-                setPoint(null);
-              }}
-              onCheckpoint={setPoint}
-            />
-            {point && (
-              <div className="checkpoint-overlay" role="status">
-                <button
-                  aria-label="Close checkpoint"
-                  onClick={() => setPoint(null)}
-                >
-                  ×
-                </button>
-                <strong>
-                  Mile {point.mile.toFixed(1)} · {stamp(point.eta)}
-                </strong>
-                <RiskBadge risk={point.risk} />
-                <div className="point-weather">
-                  <span>
-                    <Wind size={14} />
-                    {point.weather.wind_mph ?? "—"} mph
-                  </span>
-                  <span>
-                    <CloudRain size={14} />
-                    {point.weather.rain_in?.toFixed(2) ?? "—"} in/h
-                  </span>
-                  <span>
-                    <Snowflake size={14} />
-                    {point.weather.snow_in?.toFixed(2) ?? "—"} in/h
-                  </span>
-                </div>
-                <small>{point.reasons.join(", ")}</small>
-              </div>
-            )}
-            <div className="map-legend">
-              {(Object.keys(labels) as Risk[]).map((r) => (
-                <RiskBadge key={r} risk={r} />
-              ))}
+          {compared ? (
+            <div
+              className={"trip-context " + (stale ? "stale" : "")}
+              role="status"
+            >
+              <strong>
+                {stale ? "Inputs changed · previous results" : "Compared trip"}
+              </strong>
+              <span>
+                {compared.origin} → {compared.destination} ·{" "}
+                {stamp(compared.departure)} ·{" "}
+                {Number(compared.weight).toLocaleString()} lb · every{" "}
+                {compared.interval} mi
+              </span>
+              {stale && (
+                <span>
+                  Recompare routes to apply changes. The map and ranking still
+                  show the previous trip.
+                </span>
+              )}
             </div>
-            {loading && (
-              <div className="map-loading">
-                <span className="spinner" /> Matching routes to hourly weather…
-              </div>
-            )}
-            <div className="timeline">
-              <div>
-                <strong>Forecast heatmap</strong>
-                <small>
-                  Conditions at selected hour, separate from arrival risk
-                </small>
-              </div>
-              <div className="slider">
-                <input
-                  type="range"
-                  min={0}
-                  max={48}
-                  value={hour}
-                  aria-label="Forecast hour"
-                  onChange={(e) => setHour(Number(e.target.value))}
-                />
-                <div>
-                  <span>Now</span>
-                  <span>+24h</span>
-                  <span>+48h</span>
-                </div>
-              </div>
-              <div className="time-value">
-                <Clock3 size={15} /> +{hour}h<br />
-                <small>
-                  {stamp(new Date(base + hour * 3600000).toISOString())}
-                </small>
-              </div>
+          ) : (
+            <div className="trip-context">
+              Start with the sample trip or enter your own, then choose{" "}
+              <strong>Compare routes</strong>.
             </div>
-          </div>
+          )}
           {result?.warning && <div className="notice">{result.warning}</div>}
           {result && result.recommended_id === null && (
-            <div className="notice error">
+            <div className="notice error" role="alert">
               No fully evaluated, safe route is available. Review no-travel and
               unknown-weather segments before dispatch.
             </div>
@@ -673,17 +908,18 @@ function App() {
             </span>
           </div>
           {best && (
-            <div className="decision">
+            <div className="decision" role="status">
               <ShieldCheck size={17} />
               <div>
                 <strong>
-                  Route {String.fromCharCode(65 + best.id)} leads on
-                  safety-first ranking.
+                  Recommended: Route {String.fromCharCode(65 + best.id)}.
                 </strong>{" "}
-                {best.summary.severe_miles.toFixed(1)} severe mi ·{" "}
+                {reason} {best.summary.severe_miles.toFixed(1)} severe mi ·{" "}
                 {best.summary.high_miles.toFixed(1)} high mi · mean risk{" "}
                 {best.summary.average_risk?.toFixed(2) ?? "—"}/4 ·{" "}
-                {duration(best.duration_seconds)}.
+                {duration(best.duration_seconds)}. Ranked by severe miles, high
+                miles, average risk, then travel time. This is not a guarantee
+                of safe travel.
               </div>
             </div>
           )}
@@ -692,6 +928,7 @@ function App() {
               {result.routes.map((r) => (
                 <button
                   key={r.id}
+                  aria-pressed={r.id === active}
                   onClick={() => {
                     setActive(r.id);
                     setPoint(null);
@@ -708,7 +945,7 @@ function App() {
                         <ShieldCheck size={14} /> Recommended
                       </span>
                     ) : !r.summary.eligible ? (
-                      <span className="blocked">Review required</span>
+                      <span className="blocked">Excluded from ranking</span>
                     ) : (
                       <span>Alternative</span>
                     )}
@@ -719,7 +956,15 @@ function App() {
                     </b>
                     <b>{duration(r.duration_seconds)}</b>
                   </div>
-                  <div className="risk-bar">
+                  <div className="route-detail-label">
+                    {r.id === active
+                      ? "Selected · checkpoints below"
+                      : "View route & checkpoints"}
+                  </div>
+                  <div
+                    className="risk-bar"
+                    aria-label="Risk distribution by distance"
+                  >
                     {r.segments.map((s, i) => (
                       <div
                         key={i}
@@ -766,6 +1011,118 @@ function App() {
               </div>
             </div>
           )}
+          <div className="map-card">
+            <div className="map-instructions">
+              <strong>
+                {result ? "Explore the map" : "Your routes will appear here"}
+              </strong>
+              <span>
+                {result
+                  ? "Select a route line or card. Select a colored dot or checkpoint to inspect arrival weather. Drag to pan; use +/− to zoom."
+                  : "Compare routes first to unlock the forecast and checkpoints."}
+              </span>
+            </div>
+            <MapView
+              routes={result?.routes || []}
+              active={active}
+              hour={hour}
+              base={base}
+              onSelect={(id) => {
+                setActive(id);
+                setPoint(null);
+              }}
+              onCheckpoint={setPoint}
+            />
+            {point && (
+              <div className="checkpoint-overlay" role="status">
+                <button
+                  aria-label="Close checkpoint"
+                  onClick={() => setPoint(null)}
+                >
+                  ×
+                </button>
+                <strong>
+                  Mile {point.mile.toFixed(1)} · {stamp(point.eta)}
+                </strong>
+                <RiskBadge risk={point.risk} />
+                <div className="point-weather">
+                  <span>
+                    <Wind size={14} />
+                    {point.weather.wind_mph ?? "—"} mph
+                  </span>
+                  <span>
+                    <CloudRain size={14} />
+                    {point.weather.rain_in?.toFixed(2) ?? "—"} in/h
+                  </span>
+                  <span>
+                    <Snowflake size={14} />
+                    {point.weather.snow_in?.toFixed(2) ?? "—"} in/h
+                  </span>
+                </div>
+                <small>{point.reasons.join(", ")}</small>
+              </div>
+            )}
+            <div className="map-legend">
+              <strong>Weather risk</strong>
+              {(Object.keys(labels) as Risk[]).map((r) => (
+                <RiskBadge key={r} risk={r} />
+              ))}
+            </div>
+            {loading && (
+              <div className="map-loading" role="status">
+                <span className="spinner" /> Matching routes to hourly weather…
+              </div>
+            )}
+            <div className="timeline">
+              <div>
+                <strong>Explore forecast by hour</strong>
+                <small>
+                  {result
+                    ? "Move the slider to see forecast at sampled locations. Route ranking and dots stay fixed at each truck's arrival time."
+                    : "Available once routes are compared."}
+                </small>
+              </div>
+              <div className="slider">
+                <input
+                  type="range"
+                  min={0}
+                  max={48}
+                  value={hour}
+                  aria-label="Forecast hour"
+                  disabled={!result || loading}
+                  aria-valuetext={
+                    result
+                      ? "Forecast " +
+                        stamp(new Date(base + hour * 3600000).toISOString())
+                      : "Compare routes first"
+                  }
+                  onChange={(e) => setHour(Number(e.target.value))}
+                />
+                <div>
+                  <span>Now</span>
+                  <span>+24h</span>
+                  <span>+48h</span>
+                </div>
+              </div>
+              <div className="time-value">
+                <Clock3 size={15} /> +{hour}h<br />
+                <small>
+                  {result
+                    ? stamp(new Date(base + hour * 3600000).toISOString())
+                    : "No forecast yet"}
+                </small>
+                {result && hour !== 0 && (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => setHour(0)}
+                  >
+                    Reset to now
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
           {chosen && (
             <>
               <div className="section-title">
@@ -781,7 +1138,16 @@ function App() {
                   <button onClick={() => setPoint(null)}>Close</button>
                 </div>
               )}
-              <div className="table-wrap">
+              <p className="table-help">
+                Select a mile to inspect why its weather risk was assigned.
+                Times are in your local timezone.
+              </p>
+              <div
+                className="table-wrap"
+                tabIndex={0}
+                role="region"
+                aria-label="Scrollable checkpoint table"
+              >
                 <table>
                   <thead>
                     <tr>
@@ -801,8 +1167,22 @@ function App() {
                   </thead>
                   <tbody>
                     {chosen.checkpoints.map((p) => (
-                      <tr key={p.mile} onClick={() => setPoint(p)}>
-                        <td>{p.mile.toFixed(1)}</td>
+                      <tr
+                        key={p.mile}
+                        onClick={() => setPoint(p)}
+                        className={point === p ? "selected-point" : ""}
+                      >
+                        <td>
+                          <button
+                            type="button"
+                            className="text-button mile-button"
+                            aria-pressed={point === p}
+                            onClick={() => setPoint(p)}
+                            aria-label={"Inspect mile " + p.mile.toFixed(1)}
+                          >
+                            {p.mile.toFixed(1)}
+                          </button>
+                        </td>
                         <td>{stamp(p.eta)}</td>
                         <td>{p.weather.wind_mph ?? "—"}</td>
                         <td>{p.weather.rain_in?.toFixed(2) ?? "—"}</td>
