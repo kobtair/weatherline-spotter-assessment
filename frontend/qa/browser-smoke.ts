@@ -38,6 +38,11 @@ try {
   await page.getByRole("button", { name: "Compare routes" }).click();
   await page.getByText("Select an origin from the US city matches.").waitFor();
   await page.getByRole("button", { name: "Reset example" }).click();
+  await page.waitForFunction(() =>
+    (document.getElementById("origin") as HTMLInputElement).value.includes(
+      "Chicago",
+    ),
+  );
   assert.match(
     await page.getByRole("textbox", { name: "Origin" }).inputValue(),
     /Chicago/,
@@ -187,6 +192,11 @@ try {
     .getByRole("button", { name: /Boston, Massachusetts/ })
     .waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: /Boston, Massachusetts/ }).click();
+  await page.waitForFunction(() =>
+    (document.getElementById("origin") as HTMLInputElement).value.includes(
+      "Boston",
+    ),
+  );
   assert.match(
     await page.getByRole("textbox", { name: "Origin" }).inputValue(),
     /Boston, Massachusetts/,

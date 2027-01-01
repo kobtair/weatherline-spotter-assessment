@@ -194,7 +194,7 @@ function PlaceInput({
           id={id}
           name={id}
           autoComplete="off"
-          value={query}
+          value={value?.name ?? query}
           aria-label={label}
           aria-describedby={id + "-help"}
           aria-invalid={!!issue}
