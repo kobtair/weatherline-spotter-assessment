@@ -1,58 +1,153 @@
-"""Compute a complete route comparison with traceable risk and forecast data."""
+"""Compute route comparisons with traceable risk and forecast data."""
+
 from dataclasses import asdict
-from datetime import datetime, timezone, timedelta
-from routing.geometry import checkpoint_samples
-from routing.providers import truck_routes, forecasts, at_hour, route_provider
-from routing.risk import classify, Segment, summarize, recommend
+from datetime import UTC, datetime, timedelta
+
+from routing.geometry import Checkpoint, checkpoint_samples
+from routing.providers import at_hour, forecasts, route_provider, truck_routes
+from routing.risk import (
+    Classification,
+    Risk,
+    Segment,
+    Weather,
+    classify,
+    recommend,
+    summarize,
+)
 
 
 class SampleLimitError(ValueError):
     """The demo cannot fetch this many distinct forecast locations."""
 
 
+def _point_key(point: Checkpoint) -> tuple[float, float]:
+    return round(point.latitude, 5), round(point.longitude, 5)
+
+
+def _risk_name(classification: Classification) -> str:
+    return classification.level.name if classification.level is not None else "UNKNOWN"
+
+
+def _interval_classification(a: Classification, b: Classification) -> Classification:
+    """Use the worse endpoint; an unknown endpoint cannot disguise No Travel."""
+    if a.level == Risk.NO_TRAVEL:
+        return a
+    if b.level == Risk.NO_TRAVEL:
+        return b
+    if a.level is None or b.level is None:
+        return Classification(
+            None, ("Incomplete weather forecast at interval endpoint",)
+        )
+    return max((a, b), key=lambda item: item.level)
+
+
+def _forecast_window(
+    series: dict[datetime, Weather], load_lb: float, start: datetime, end: datetime
+):
+    return [
+        {
+            "hour": t.isoformat(),
+            **asdict(weather),
+            "risk": _risk_name(classify(weather, load_lb)),
+        }
+        for t, weather in series.items()
+        if start <= t <= end
+    ]
+
+
 def compare_routes(origin, destination, departure, load_lb, interval):
-    routes=truck_routes(origin,destination)
-    output=[]
-    scores=[]
-    checkpoints_by_route=[checkpoint_samples(r["shape"],r["maneuvers"],r["miles"],r["seconds"],departure,interval) for r in routes]
-    def key(p):
-        return round(p.latitude,5), round(p.longitude,5)
-    unique=list(dict.fromkeys(key(p) for checkpoints in checkpoints_by_route for p in checkpoints))
-    if len(unique)>300:
-        raise SampleLimitError("This trip exceeds the 300-location forecast limit. Choose 25 or 50 mi spacing, or a shorter trip.")
-    # Cover actual arrival times even for cross-country trips departing in 48h.
-    now=datetime.now(timezone.utc)
-    horizon=max(p.eta for checkpoints in checkpoints_by_route for p in checkpoints)
-    days=min(7,max(4,(horizon.astimezone(timezone.utc).date()-now.date()).days+1))
-    forecast_by_point=dict(zip(unique,forecasts(unique, days=days),strict=True))
-    # The map timeline only exposes the next 48 hours. Arrival evaluation still
-    # uses the entire fetched series, avoiding unnecessarily large responses.
-    slider_start=now.replace(minute=0,second=0,microsecond=0)
-    slider_end=slider_start+timedelta(hours=48)
-    for idx, (route, checkpoints) in enumerate(zip(routes,checkpoints_by_route,strict=True)):
-        series=[forecast_by_point[key(p)] for p in checkpoints]
-        samples=[]
-        for pt, weather_series in zip(checkpoints,series,strict=True):
-            weather=at_hour(weather_series,pt.eta)
-            classification=classify(weather,load_lb)
-            samples.append({**asdict(pt),"eta":pt.eta.isoformat(),"weather":asdict(weather),"risk":classification.level.name if classification.level is not None else "UNKNOWN","reasons":classification.reasons,"classification":classification,
-                            "forecast":[{"hour":t.isoformat(),**asdict(w),"risk":c.level.name if c.level is not None else "UNKNOWN"} for t,w in weather_series.items() if slider_start<=t<=slider_end for c in (classify(w,load_lb),)]})
-        # Assign each interval its more conservative endpoint. Missing forecasts
-        # remain unknown unless the other endpoint already proves No Travel.
-        from routing.risk import Risk, Classification
-        segments=[]
-        for a,b in zip(samples,samples[1:]):
-            ca,cb=a["classification"],b["classification"]
-            if Risk.NO_TRAVEL in (ca.level,cb.level):
-                c=ca if ca.level==Risk.NO_TRAVEL else cb
-            elif None in (ca.level,cb.level):
-                c=Classification(None,("Incomplete weather forecast at interval endpoint",))
-            else:
-                c=max((ca,cb),key=lambda x:x.level)
-            segments.append(Segment(b["mile"]-a["mile"], c))
-        score=summarize(segments,route["seconds"])
+    routes = truck_routes(origin, destination)
+    if not routes:
+        raise ValueError("Routing provider returned no routes")
+
+    checkpoints_by_route = [
+        checkpoint_samples(
+            route["shape"],
+            route["maneuvers"],
+            route["miles"],
+            route["seconds"],
+            departure,
+            interval,
+        )
+        for route in routes
+    ]
+    unique = list(
+        dict.fromkeys(
+            _point_key(point)
+            for checkpoints in checkpoints_by_route
+            for point in checkpoints
+        )
+    )
+    if len(unique) > 300:
+        raise SampleLimitError(
+            "This trip exceeds the 300-location forecast limit. Choose 25 or 50 mi spacing, or a shorter trip."
+        )
+
+    now = datetime.now(UTC)
+    horizon = max(
+        point.eta for checkpoints in checkpoints_by_route for point in checkpoints
+    )
+    days = min(7, max(4, (horizon.astimezone(UTC).date() - now.date()).days + 1))
+    forecast_by_point = dict(zip(unique, forecasts(unique, days=days), strict=True))
+    slider_start = now.replace(minute=0, second=0, microsecond=0)
+    slider_end = slider_start + timedelta(hours=48)
+
+    output = []
+    scores = []
+    for idx, (route, checkpoints) in enumerate(
+        zip(routes, checkpoints_by_route, strict=True)
+    ):
+        samples = []
+        classifications = []
+        for point in checkpoints:
+            series = forecast_by_point[_point_key(point)]
+            weather = at_hour(series, point.eta)
+            classification = classify(weather, load_lb)
+            classifications.append(classification)
+            samples.append(
+                {
+                    **asdict(point),
+                    "eta": point.eta.isoformat(),
+                    "weather": asdict(weather),
+                    "risk": _risk_name(classification),
+                    "reasons": classification.reasons,
+                    "forecast": _forecast_window(
+                        series, load_lb, slider_start, slider_end
+                    ),
+                }
+            )
+        segments = [
+            Segment(b.mile - a.mile, _interval_classification(ca, cb))
+            for a, b, ca, cb in zip(
+                checkpoints[:-1],
+                checkpoints[1:],
+                classifications[:-1],
+                classifications[1:],
+                strict=True,
+            )
+        ]
+        score = summarize(segments, route["seconds"])
         scores.append(score)
-        for s in samples:
-            del s["classification"]
-        output.append({"id":idx,"miles":route["miles"],"duration_seconds":route["seconds"],"geometry":[[lon,lat] for lat,lon in route["shape"]],"checkpoints":samples,"segments":[{"miles":s.miles,"risk":s.classification.level.name if s.classification.level is not None else "UNKNOWN"} for s in segments],"summary":{**asdict(score),"eligible":score.eligible}})
-    return {"routes":output,"provider":route_provider(),"recommended_id":recommend(scores),"warning":None if len(routes)==3 else f"Routing service returned {len(routes)} distinct routes."}
+        output.append(
+            {
+                "id": idx,
+                "miles": route["miles"],
+                "duration_seconds": route["seconds"],
+                "geometry": [[lon, lat] for lat, lon in route["shape"]],
+                "checkpoints": samples,
+                "segments": [
+                    {"miles": segment.miles, "risk": _risk_name(segment.classification)}
+                    for segment in segments
+                ],
+                "summary": {**asdict(score), "eligible": score.eligible},
+            }
+        )
+    return {
+        "routes": output,
+        "provider": route_provider(),
+        "recommended_id": recommend(scores),
+        "forecast_start": slider_start.isoformat(),
+        "warning": None
+        if len(routes) == 3
+        else f"Routing service returned {len(routes)} distinct routes.",
+    }

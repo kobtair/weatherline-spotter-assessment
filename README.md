@@ -6,6 +6,21 @@ A truck-oriented route comparison tool for the Spotter AI engineering assessment
 
 Django owns routing-provider access, checkpoint ETAs, weather lookup, and risk scoring. React renders the route comparison and map. No API credentials belong in the frontend.
 
+| Module | Responsibility |
+|---|---|
+| `backend/routing/providers.py` | External data adapters, unit checks, timeouts and bounded caches |
+| `backend/routing/geometry.py` | Decode geometry, sample road miles and interpolate arrival times |
+| `backend/routing/risk.py` | Pure risk classification and ranking |
+| `backend/routing/service.py` | Deduplicate forecast requests, evaluate intervals, serialize the comparison |
+| `backend/spotter/views.py` | Validate requests, enforce reviewer access, return actionable errors |
+| `frontend/src/App.tsx` | Trip form and dispatch results |
+| `frontend/src/MapView.tsx` | Map lifecycle, layers, interactions and timeline |
+| `frontend/src/PlaceInput.tsx` | City search and selection |
+| `frontend/src/domain.ts` | Shared response types, labels and display helpers |
+| `frontend/src/reviewAccess.ts` | Same-origin reviewer access |
+
+The API supplies the exact UTC forecast-window start. The timeline updates its weather layer independently of route geometry and checkpoints, so scrubbing does not re-upload unchanged route paths to the map worker.
+
 ## Assessment decisions
 - Stadia Maps (Valhalla) truck routing, up to three distinct routes. No fabricated alternatives if the provider returns fewer.
 - Checkpoints are spaced in route miles, not straight-line distance. Maneuver durations are interpolated by decoded geometry distance. ETAs use departure plus cumulative driving time (static routing durations, not traffic predictions or mandatory rest stops).
@@ -27,10 +42,10 @@ Test: from `backend`, run `python -m unittest discover -v` and `python manage.py
 ## QA record — 2027-01-01
 
 - Live Chicago–Indianapolis route comparison: 185.64, 205.43 and 211.23 miles; 29 checkpoint samples at 25-mile spacing, no missing forecast data. Three distinct route geometries confirmed. Final checkpoints match reported route miles and elapsed seconds. One measured comparison request completed in 2.739 seconds.
-- 13 Python unit/service tests passed, including wind/load boundary cases, precipitation thresholds, weighted scores, unknown data, all blocked, and checkpoint time interpolation.
+- 27 Python unit/service tests passed (including the subsequent code-quality pass), including wind/load boundary cases, precipitation thresholds, weighted scores, unknown data, all blocked, and checkpoint time interpolation.
 - TypeScript, Vite production build, Django system check passed. Headless Chromium verified map initialization, route switching, checkpoint detail, forecast scrubber, responsive mobile layout and real city lookup; simulated unavailable provider / all no-travel / fewer routes states correctly shown. Zero page errors.
 - During QA a MapLibre worker path failed; explicitly bundled it and verified the fix. Forecast risk categories now have independent heat layers so multiple safe points do not produce a red severe patch.
-- Local development verification only. Public provider usage terms and production host still require verification. Forecast data can change and public API availability is not guaranteed. No Travel is a conservative screening policy, not an official road closure determination.
+- The original QA was local; subsequent hosted smoke tests also passed. See Hosted evaluation for provider terms and deployment constraints. Forecast data can change and public API availability is not guaranteed. No Travel is a conservative screening policy, not an official road closure determination.
 
 ## Hosted evaluation
 
@@ -53,3 +68,9 @@ Desktop: wheel or trackpad zoom directly over the map, drag to pan, double-click
 Snapshot, January 1, 2027 (live forecasts change): Fresno to Bakersfield, departing 18:00 UTC with 32,000 lb and 25-mile checkpoint spacing. Three routes returned: 108.7 mi and 122.0 mi with severe rainfall (maximum 0.583 in/h); 131.6 mi with no severe checkpoints, recommended despite longer distance (maximum 0.268 in/h). Flagstaff to Phoenix, departing January 2 at 07:00 UTC: high-risk snow (1.13 in/h) and wind (39.3 mph). Chicago to Anchorage at the checked departure: all 145 checkpoints low, maximum wind 13.9 mph, no rain or snow. No thresholds changed to manufacture these outcomes.
 
 Route selection: wider line targets, nearest projected route selection, and a persistent A/B/C switcher inside the map provide alternatives even on shared road segments. Only the selected route displays checkpoint markers; all sampled forecasts remain in the heatmap. The browser test verifies a real click near an inactive line, button/keyboard selection, and map navigation gestures.
+
+## Code quality checks
+
+Install the development-only linter with `python -m pip install -r backend/requirements-dev.txt` from the repository root. Run `python -m ruff check backend` and `python -m ruff format --check backend`. Formatting and lint configuration are checked in. From frontend, run `bun run format:check`, `bun run typecheck` and `bun run build`. The strict TypeScript check also rejects unused locals and parameters.
+
+The deterministic backend suite now tests malformed request fields, malformed provider responses, the server-owned forecast-hour window, an empty route response, and a known No Travel endpoint combined with missing data. These are regression cases, not additional product features. The risk thresholds and recommendation order remain unchanged.
