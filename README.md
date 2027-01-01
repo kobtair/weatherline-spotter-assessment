@@ -45,3 +45,9 @@ Deploy the separate frontend and Django backend together with Vercel Services (t
 ## First-use UX refinement
 
 User feedback identified unclear interaction affordances and permitted input ranges. The trip form now gives inline constraints, city-selection and search feedback, and a one-click example reset. Route results are prioritized ahead of the map; a linked input snapshot distinguishes stale results from newly edited values. Forecast controls are unavailable until there is data; route and checkpoint controls have visible selection states and keyboard access. The app returns a specific recovery suggestion for trips over the forecast sample limit. Browser tests verify invalid city, weight and date, stale-result recovery, keyboard checkpoint selection and the existing live-route and mobile workflows.
+
+## Map navigation and live adverse-weather QA
+
+Desktop: wheel or trackpad zoom directly over the map, drag to pan, double-click to zoom, keyboard navigation, fit all routes, fullscreen and an imperial scale. Mobile: two-finger gestures interact with the map while one-finger gestures scroll the document. Run bun qa/map-interactions.ts from frontend to verify these behaviors.
+
+Snapshot, January 1, 2027 (live forecasts change): Fresno to Bakersfield, departing 18:00 UTC with 32,000 lb and 25-mile checkpoint spacing. Three routes returned: 108.7 mi and 122.0 mi with severe rainfall (maximum 0.583 in/h); 131.6 mi with no severe checkpoints, recommended despite longer distance (maximum 0.268 in/h). Flagstaff to Phoenix, departing January 2 at 07:00 UTC: high-risk snow (1.13 in/h) and wind (39.3 mph). Chicago to Anchorage at the checked departure: all 145 checkpoints low, maximum wind 13.9 mph, no rain or snow. No thresholds changed to manufacture these outcomes.

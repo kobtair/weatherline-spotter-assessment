@@ -46,6 +46,7 @@ import {
   Clock3,
   AlertTriangle,
   Compass,
+  Focus,
 } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@fontsource/ibm-plex-sans/latin-400.css";
@@ -345,6 +346,19 @@ function PlaceInput({
   );
 }
 
+function fitRoutes(map: maplibregl.Map, routes: Trip[]) {
+  if (!routes.length) return;
+  const bounds = new maplibregl.LngLatBounds();
+  routes.forEach((r) => r.geometry.forEach((p) => bounds.extend(p)));
+  map.fitBounds(bounds, {
+    padding: 65,
+    maxZoom: 10,
+    duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 0
+      : 750,
+  });
+}
+
 function MapView({
   routes,
   active,
@@ -360,6 +374,7 @@ function MapView({
   onSelect: (id: number) => void;
   onCheckpoint: (p: Checkpoint) => void;
 }) {
+  const shell = useRef<HTMLDivElement>(null);
   const node = useRef<HTMLDivElement>(null),
     mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false),
@@ -373,12 +388,35 @@ function MapView({
       style: "https://tiles.openfreemap.org/styles/positron",
       center: [-87.2, 40.8],
       zoom: 6,
-      scrollZoom: false,
+      scrollZoom: true,
+      dragPan: true,
+      doubleClickZoom: true,
+      touchZoomRotate: true,
+      keyboard: true,
+      // Desktop map-first; touch devices preserve document scroll until expanded.
+      cooperativeGestures: window.matchMedia("(pointer: coarse)").matches,
     });
     mapRef.current = map;
+    const recordCamera = () => {
+      if (!shell.current) return;
+      shell.current.dataset.mapZoom = String(map.getZoom());
+      shell.current.dataset.mapCenter = JSON.stringify(
+        map.getCenter().toArray(),
+      );
+    };
+    recordCamera();
+    map.on("moveend", recordCamera);
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: true }),
       "top-right",
+    );
+    map.addControl(
+      new maplibregl.FullscreenControl({ container: shell.current! }),
+      "top-right",
+    );
+    map.addControl(
+      new maplibregl.ScaleControl({ unit: "imperial" }),
+      "bottom-left",
     );
     map.on("load", () => {
       map.addSource("routes", {
@@ -501,15 +539,7 @@ function MapView({
   }, []);
   useEffect(() => {
     if (!ready || !mapRef.current || !routes.length) return;
-    const bounds = new maplibregl.LngLatBounds();
-    routes.forEach((r) => r.geometry.forEach((p) => bounds.extend(p)));
-    mapRef.current.fitBounds(bounds, {
-      padding: 65,
-      maxZoom: 10,
-      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 0
-        : 750,
-    });
+    fitRoutes(mapRef.current, routes);
   }, [ready, routes]);
   useEffect(() => {
     const map = mapRef.current;
@@ -569,8 +599,20 @@ function MapView({
     });
   }, [ready, routes, active, hour, base]);
   return (
-    <div className="map-shell" data-map-ready={ready}>
+    <div className="map-shell" ref={shell} data-map-ready={ready}>
       <div className="map" ref={node} />
+      {ready && routes.length > 0 && (
+        <Button
+          className="map-fit"
+          size="compact-sm"
+          variant="white"
+          color="dark"
+          leftSection={<Focus size={15} />}
+          onClick={() => mapRef.current && fitRoutes(mapRef.current, routes)}
+        >
+          Fit routes
+        </Button>
+      )}
       {mapError && !ready && (
         <div className="map-error">
           Basemap temporarily unavailable. Route data can still be reviewed in
@@ -800,9 +842,7 @@ function App() {
           <div ref={plannerRef} className="planner-panel">
             <div className="eyebrow">1. Plan your trip</div>
             <h2>Compare truck routes</h2>
-            <p className="sub">
-              Up to 3 US routes with arrival-time weather.
-            </p>
+            <p className="sub">Up to 3 US routes with arrival-time weather.</p>
             <Paper className="example-strip" withBorder>
               <span>Try a sample trip</span>
               <Button
@@ -981,8 +1021,9 @@ function App() {
                 <Accordion.Panel>
                   <List size="xs" spacing="xs">
                     <List.Item>
-                      US cities only. Choose a city from search. Long-haul routes
-                      are supported up to the routing provider’s distance limit.
+                      US cities only. Choose a city from search. Long-haul
+                      routes are supported up to the routing provider’s distance
+                      limit.
                     </List.Item>
                     <List.Item>
                       Depart within 48 hours. Arrival weather uses up to seven
@@ -1202,8 +1243,8 @@ function App() {
               </strong>
               <span>
                 {result
-                  ? "Select a route line or card. Select a colored dot or checkpoint to inspect arrival weather. Drag to pan; use +/− to zoom."
-                  : "Compare routes first to unlock the forecast and checkpoints."}
+                  ? "Select a route or checkpoint to inspect arrival weather. Scroll or pinch to zoom, drag to pan, or expand the map."
+                  : "Compare routes to load forecasts and checkpoints. Scroll or pinch to zoom; drag to pan."}
               </span>
             </div>
             <MapView
@@ -1404,7 +1445,20 @@ function App() {
             </>
           )}
           <footer>
-            Routing: {result?.provider === "Valhalla public demo" ? "Valhalla public demo" : <Anchor size="xs" href="https://stadiamaps.com/attribution/" rel="noreferrer" target="_blank">Stadia Maps</Anchor>} / OpenStreetMap · Forecast:{" "}
+            Routing:{" "}
+            {result?.provider === "Valhalla public demo" ? (
+              "Valhalla public demo"
+            ) : (
+              <Anchor
+                size="xs"
+                href="https://stadiamaps.com/attribution/"
+                rel="noreferrer"
+                target="_blank"
+              >
+                Stadia Maps
+              </Anchor>
+            )}{" "}
+            / OpenStreetMap · Forecast:{" "}
             <Anchor
               size="xs"
               href="https://open-meteo.com/"
@@ -1413,7 +1467,8 @@ function App() {
             >
               Open-Meteo
             </Anchor>{" "}
-            (CC BY 4.0) · GeoNames · ETAs are estimated driving times, excluding rest stops.
+            (CC BY 4.0) · GeoNames · ETAs are estimated driving times, excluding
+            rest stops.
           </footer>
         </section>
       </div>

@@ -454,6 +454,18 @@ form {
   height: 100%;
   width: 100%;
 }
+.map-shell:fullscreen,
+.map-shell.maplibregl-pseudo-fullscreen {
+  height: 100vh;
+  width: 100vw;
+}
+.map-fit {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  box-shadow: 0 1px 5px #10365438;
+}
 .map-error,
 .map-loading {
   position: absolute;
