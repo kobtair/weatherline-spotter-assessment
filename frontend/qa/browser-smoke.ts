@@ -22,6 +22,40 @@ try {
   const url = process.env.QA_URL || "http://127.0.0.1:5174/";
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Compare routes" }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(
+    await page.evaluate(() => document.fonts.check('400 13px "IBM Plex Sans"')),
+    true,
+  );
+  // Short desktop window must use document scroll, never a clipping planner scrollport.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator(".aside-footer").scrollIntoViewIfNeeded();
+  const planner = await page.locator("aside").evaluate((el) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    overflow: getComputedStyle(el).overflowY,
+    scrollTop: el.scrollTop,
+    footerBottom: el.querySelector(".aside-footer")!.getBoundingClientRect()
+      .bottom,
+  }));
+  assert.ok(planner.scrollHeight <= planner.clientHeight + 1);
+  assert.equal(planner.overflow, "visible");
+  assert.equal(planner.scrollTop, 0);
+  assert.ok(planner.footerBottom <= 720);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const action = await page
+    .getByRole("button", { name: "Compare routes" })
+    .boundingBox();
+  assert.ok(
+    action && action.y + action.height <= 720,
+    "Compare action should fit a 720px-tall desktop window",
+  );
+  await page.screenshot({
+    path: "qa-artifacts/short-desktop.png",
+    fullPage: false,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  console.log("SELF-HOSTED FONT / SINGLE DOCUMENT SCROLL / SHORT WINDOW PASS");
   assert.equal(
     await page.getByRole("slider", { name: "Forecast hour" }).isDisabled(),
     true,
@@ -146,7 +180,13 @@ try {
     ),
     false,
   );
-  console.log("MOBILE NO PAGE OVERFLOW PASS");
+  assert.equal(
+    await page
+      .locator("aside")
+      .evaluate((el) => el.scrollHeight > el.clientHeight + 1),
+    false,
+  );
+  console.log("MOBILE NO PAGE OVERFLOW OR NESTED PLANNER SCROLL PASS");
   // Explicitly simulated provider failure: no change to the real source data.
   await page.route("**/api/compare", (r) =>
     r.fulfill({

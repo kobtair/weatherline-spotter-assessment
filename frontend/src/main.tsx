@@ -17,6 +17,10 @@ import {
   Compass,
 } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-sans/latin-700.css";
 import "./style.css";
 maplibregl.setWorkerUrl(workerUrl);
 const linkToken = new URLSearchParams(location.hash.slice(1)).get("review");
@@ -84,7 +88,7 @@ const colors: Record<Risk, string> = {
   NO_TRAVEL: "#692b54",
   UNKNOWN: "#8b98a3",
 };
-const routeColors = ["#126e80", "#567fa8", "#8b7b58"];
+const routeColors = ["#2458c5", "#52667e", "#856a9f"];
 const chicago = { name: "Chicago, Illinois, US", lat: 41.8781, lon: -87.6298 };
 const indy = { name: "Indianapolis, Indiana, US", lat: 39.7684, lon: -86.1581 };
 const duration = (seconds: number) => {
@@ -671,10 +675,8 @@ function App() {
             <Route size={25} />
           </div>
           <div>
-            <h1>
-              weatherline<span>.</span>
-            </h1>
-            <p>TRUCK ROUTE INTELLIGENCE</p>
+            <h1>Weatherline</h1>
+            <p>Truck route planner</p>
           </div>
         </div>
         <div className="header-right">
@@ -685,14 +687,14 @@ function App() {
       </header>
       <div className="workspace">
         <aside>
-          <div className="eyebrow">STEP 1 · PLAN YOUR TRIP</div>
+          <div className="eyebrow">1. Plan your trip</div>
           <h2>Compare truck routes</h2>
           <p className="sub">
-            Choose two US cities, a departure time and cargo weight. Compare
-            weather at each truck arrival time. Up to 3 routes.
+            Compare up to 3 truck routes between US cities using arrival-time
+            weather.
           </p>
           <div className="example-strip">
-            <span>Try the Chicago → Indianapolis example</span>
+            <span>Try a sample trip</span>
             <button type="button" onClick={resetExample} disabled={loading}>
               Reset example
             </button>
@@ -856,7 +858,7 @@ function App() {
         <section className="content">
           <div className="title-row">
             <div>
-              <div className="eyebrow">STEP 2 · REVIEW YOUR ROUTES</div>
+              <div className="eyebrow">2. Review your routes</div>
               <h2 ref={resultsRef} id="results">
                 Route overview
               </h2>
@@ -888,8 +890,10 @@ function App() {
             </div>
           ) : (
             <div className="trip-context">
-              Start with the sample trip or enter your own, then choose{" "}
-              <strong>Compare routes</strong>.
+              <span>
+                Start with the sample trip or enter your own, then choose{" "}
+                <strong>Compare routes</strong>.
+              </span>
             </div>
           )}
           {result?.warning && <div className="notice">{result.warning}</div>}
