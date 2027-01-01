@@ -249,6 +249,11 @@ form {
   padding: 21px 26px 28px;
 }
 .title-row {
+  background: radial-gradient(ellipse at 93% 15%, #d8e8fb 0%, transparent 70%),
+    linear-gradient(112deg, #f9fcff 0%, #e9f3ff 48%, #f1f6fe 100%);
+  border: 1px solid #d7e4f3;
+  border-radius: 8px;
+  padding: 13px 17px;
   display: flex;
   align-items: center;
   justify-content: space-between;
